@@ -16,7 +16,7 @@ This document records all architectural decisions, package version selections, A
 ## 2. Dependencies & Version Alignments
 
 - **`ngx-echarts`**: Pin to `^21.0.0` because `ngx-echarts@22.0.0` enforces peer dependency `@angular/core@>=22.0.0`.
-- **`@tanstack/angular-table` v9**: Configured with `tableFeatures(stockFeatures)` and row models (`createCoreRowModel`, `createSortedRowModel`, `createPaginatedRowModel`, `createFilteredRowModel`) matching the v9 API.
+- **`@tanstack/angular-table`** **v9**: Configured with `tableFeatures(stockFeatures)` and row models (`createCoreRowModel`, `createSortedRowModel`, `createPaginatedRowModel`, `createFilteredRowModel`) matching the v9 API.
 - **ECharts Lazy Loading**: `provideEchartsCore({ echarts: () => import('echarts') })` is used in `app.config.ts` to keep the initial bundle lightweight and load ECharts dynamically only when chart components render.
 - **Tailwind CSS**: Tailwind CSS v4 (`@tailwindcss/postcss`) with CSS-first configuration and `@import "tailwindcss";` in `src/styles.css`.
 - **Mapbox GL & Angular CDK CSS**: Included via `@import "mapbox-gl/dist/mapbox-gl.css";`, `@import "@angular/cdk/overlay-prebuilt.css";`, and `@import "@angular/cdk/a11y-prebuilt.css";` in `src/styles.css`.
@@ -32,7 +32,7 @@ This document records all architectural decisions, package version selections, A
 - **`StatusBadge`**:
   - Universal status indicator mapping `OrderStatus` (`PAYMENT_PENDING`, `PAID`, `PROCESSING`, `DISPATCHED`, `DELIVERED`, `CANCELLED`) and stock levels to semantic Tailwind colors.
   - Accessible via `role="status"`.
-- **`ConfirmDialog` & `ConfirmDialogService`**:
+- **`ConfirmDialog`** **&** **`ConfirmDialogService`**:
   - Modal confirmation dialog with standard and destructive (`danger: true`) variants.
   - Implements focus trap (`cdkTrapFocus`, `cdkTrapFocusAutoCapture`) and keyboard accessibility (`Escape` key cancellation).
   - Imperative service returns `Promise<boolean>`.
@@ -53,28 +53,28 @@ This document records all architectural decisions, package version selections, A
 
 ## 5. API Assumptions (Phase 0 -> Phase 2-6)
 
-| Method | Path | Intended Consumer | Status / Note |
-| :--- | :--- | :--- | :--- |
-| GET | `/admin/analytics/summary` | Dashboard KPI cards | Completed in Phase 5 via AnalyticsApi & MockInterceptor |
-| GET | `/admin/analytics/revenue?range=` | Revenue chart | Completed in Phase 5 via AnalyticsApi & MockInterceptor |
-| GET | `/admin/products` | Product catalog table | Completed in Phase 3 via CatalogApi & MockInterceptor |
-| POST / PUT | `/admin/products[/{id}]` | Product editor | Completed in Phase 3 via CatalogApi & MockInterceptor |
-| PATCH | `/admin/variants/{id}/stock` | Variant Stock Matrix | Completed in Phase 3 via CatalogApi & MockInterceptor |
-| GET | `/admin/orders?status=&page=` | Orders table | Completed in Phase 2 via OrdersApi & MockInterceptor |
-| POST | `/admin/orders/{id}/transition` | Order state pipeline | Completed in Phase 2 via OrdersApi & MockInterceptor |
-| GET | `/admin/orders/{id}/courier-suggestions` | Courier assignment | Completed in Phase 2 & 4 via OrdersApi & MockInterceptor |
-| POST | `/admin/orders/{id}/assign-courier` | Courier assignment | Completed in Phase 2 & 4 via OrdersApi & MockInterceptor |
-| GET | `/admin/couriers` | Courier fleet directory | Completed in Phase 6 via CouriersApi & MockInterceptor |
-| PATCH | `/admin/couriers/{id}/shift` | Courier shift toggle | Completed in Phase 6 via CouriersApi & MockInterceptor |
-| POST | `/admin/couriers` | Onboard new courier | Completed in Phase 6 via CouriersApi & MockInterceptor |
-| GET | `/admin/customers` | Customer directory | Completed in Phase 6 via CustomersApi & MockInterceptor |
-| GET | `/admin/customers/{id}` | Customer detail & orders | Completed in Phase 6 via CustomersApi & MockInterceptor |
-| GET / PUT | `/admin/settings/profile` | Store Profile | Completed in Phase 6 via SettingsApi & MockInterceptor |
-| GET / POST | `/admin/settings/api-keys` | API Key Management | Completed in Phase 6 via SettingsApi & MockInterceptor |
-| POST | `/admin/settings/api-keys/{id}/reveal`| Reveal API Key Secret | Completed in Phase 6 via SettingsApi & MockInterceptor |
-| DELETE | `/admin/settings/api-keys/{id}` | Revoke API Key | Completed in Phase 6 via SettingsApi & MockInterceptor |
-| GET / POST | `/admin/settings/webhooks` | Webhook Subscriptions | Completed in Phase 6 via SettingsApi & MockInterceptor |
-| PATCH / DELETE | `/admin/settings/webhooks/{id}*` | Webhook state/delete | Completed in Phase 6 via SettingsApi & MockInterceptor |
+| Method         | Path                                     | Intended Consumer        | Status / Note                                            |
+| :------------- | :--------------------------------------- | :----------------------- | :------------------------------------------------------- |
+| GET            | `/admin/analytics/summary`               | Dashboard KPI cards      | Completed in Phase 5 via AnalyticsApi & MockInterceptor  |
+| GET            | `/admin/analytics/revenue?range=`        | Revenue chart            | Completed in Phase 5 via AnalyticsApi & MockInterceptor  |
+| GET            | `/admin/products`                        | Product catalog table    | Completed in Phase 3 via CatalogApi & MockInterceptor    |
+| POST / PUT     | `/admin/products[/{id}]`                 | Product editor           | Completed in Phase 3 via CatalogApi & MockInterceptor    |
+| PATCH          | `/admin/variants/{id}/stock`             | Variant Stock Matrix     | Completed in Phase 3 via CatalogApi & MockInterceptor    |
+| GET            | `/admin/orders?status=&page=`            | Orders table             | Completed in Phase 2 via OrdersApi & MockInterceptor     |
+| POST           | `/admin/orders/{id}/transition`          | Order state pipeline     | Completed in Phase 2 via OrdersApi & MockInterceptor     |
+| GET            | `/admin/orders/{id}/courier-suggestions` | Courier assignment       | Completed in Phase 2 & 4 via OrdersApi & MockInterceptor |
+| POST           | `/admin/orders/{id}/assign-courier`      | Courier assignment       | Completed in Phase 2 & 4 via OrdersApi & MockInterceptor |
+| GET            | `/admin/couriers`                        | Courier fleet directory  | Completed in Phase 6 via CouriersApi & MockInterceptor   |
+| PATCH          | `/admin/couriers/{id}/shift`             | Courier shift toggle     | Completed in Phase 6 via CouriersApi & MockInterceptor   |
+| POST           | `/admin/couriers`                        | Onboard new courier      | Completed in Phase 6 via CouriersApi & MockInterceptor   |
+| GET            | `/admin/customers`                       | Customer directory       | Completed in Phase 6 via CustomersApi & MockInterceptor  |
+| GET            | `/admin/customers/{id}`                  | Customer detail & orders | Completed in Phase 6 via CustomersApi & MockInterceptor  |
+| GET / PUT      | `/admin/settings/profile`                | Store Profile            | Completed in Phase 6 via SettingsApi & MockInterceptor   |
+| GET / POST     | `/admin/settings/api-keys`               | API Key Management       | Completed in Phase 6 via SettingsApi & MockInterceptor   |
+| POST           | `/admin/settings/api-keys/{id}/reveal`   | Reveal API Key Secret    | Completed in Phase 6 via SettingsApi & MockInterceptor   |
+| DELETE         | `/admin/settings/api-keys/{id}`          | Revoke API Key           | Completed in Phase 6 via SettingsApi & MockInterceptor   |
+| GET / POST     | `/admin/settings/webhooks`               | Webhook Subscriptions    | Completed in Phase 6 via SettingsApi & MockInterceptor   |
+| PATCH / DELETE | `/admin/settings/webhooks/{id}*`         | Webhook state/delete     | Completed in Phase 6 via SettingsApi & MockInterceptor   |
 
 ---
 
@@ -87,7 +87,7 @@ This document records all architectural decisions, package version selections, A
 - **Mock Interceptor (`mockInterceptor`)**:
   - Intercepts requests targeting `${environment.apiBaseUrl}/admin/orders*`, `/admin/products*`, and `/admin/variants*` before network dispatch.
   - Injects simulated 150ms network delay to ensure TanStack Query loading skeletons and pending button states behave realistically.
-- **Orders Transition Pipeline & Drawer UI (`OrdersPage` & `OrderActionsComponent`)**:
+- **Orders Transition Pipeline & Drawer UI (`OrdersPage`** **&** **`OrderActionsComponent`)**:
   - Filter tabs for all order states (`ALL`, `PAYMENT_PENDING`, `PAID`, `PROCESSING`, `DISPATCHED`, `DELIVERED`, `CANCELLED`).
   - Action buttons strictly enforce `ORDER_TRANSITIONS` state machine rules.
   - Order cancellation mandates user confirmation via `ConfirmDialogService` with `danger: true`.
