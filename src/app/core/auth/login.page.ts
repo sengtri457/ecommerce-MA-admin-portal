@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from './auth.service';
+import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-login',
@@ -20,7 +21,7 @@ import { AuthService } from './auth.service';
         </div>
 
         @if (errorMessage()) {
-          <div class="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">
+          <div class="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg" data-testid="login-error-msg">
             {{ errorMessage() }}
           </div>
         }
@@ -34,6 +35,7 @@ import { AuthService } from './auth.service';
               formControlName="email"
               placeholder="admin@example.com"
               class="w-full px-3 py-2 border border-neutral-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-neutral-900"
+              data-testid="login-email-input"
             />
           </div>
 
@@ -45,6 +47,7 @@ import { AuthService } from './auth.service';
               formControlName="password"
               placeholder="••••••••"
               class="w-full px-3 py-2 border border-neutral-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-neutral-900"
+              data-testid="login-password-input"
             />
           </div>
 
@@ -52,6 +55,7 @@ import { AuthService } from './auth.service';
             type="submit"
             [disabled]="loading() || loginForm.invalid"
             class="w-full py-2.5 px-4 bg-neutral-900 hover:bg-neutral-800 disabled:bg-neutral-300 text-white font-medium rounded-lg text-sm transition-colors cursor-pointer disabled:cursor-not-allowed"
+            data-testid="submit-login-btn"
           >
             @if (loading()) {
               Signing in...
@@ -60,6 +64,22 @@ import { AuthService } from './auth.service';
             }
           </button>
         </form>
+
+        @if (isMockMode) {
+          <div class="mt-6 pt-5 border-t border-neutral-200 text-center space-y-2">
+            <button
+              type="button"
+              (click)="onDemoLogin()"
+              class="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg text-sm transition-colors cursor-pointer shadow-xs"
+              data-testid="demo-login-btn"
+            >
+              One-Click Demo Admin Login &rarr;
+            </button>
+            <p class="text-xs text-neutral-500">
+              Mock mode active: Bypasses cloud auth and populates local in-memory store.
+            </p>
+          </div>
+        }
       </div>
     </div>
   `,
@@ -68,13 +88,19 @@ export class LoginPage {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
 
+  protected readonly isMockMode = environment.useMockData;
   protected readonly loading = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
 
   protected readonly loginForm = new FormGroup({
-    email: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.email] }),
-    password: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.minLength(6)] }),
+    email: new FormControl('admin@ma-store.com.kh', { nonNullable: true, validators: [Validators.required, Validators.email] }),
+    password: new FormControl('admin123456', { nonNullable: true, validators: [Validators.required, Validators.minLength(6)] }),
   });
+
+  async onDemoLogin(): Promise<void> {
+    this.auth.signInAsDemoAdmin();
+    await this.router.navigate(['/dashboard']);
+  }
 
   async onSubmit(): Promise<void> {
     if (this.loginForm.invalid) return;
@@ -85,6 +111,12 @@ export class LoginPage {
     const { email, password } = this.loginForm.getRawValue();
 
     try {
+      if (this.isMockMode) {
+        this.auth.signInAsDemoAdmin();
+        await this.router.navigate(['/dashboard']);
+        return;
+      }
+
       const { data, error } = await this.auth.signInWithPassword(email, password);
       if (error) {
         this.errorMessage.set(error.message);
@@ -99,8 +131,13 @@ export class LoginPage {
           await this.router.navigate(['/unauthorized']);
         }
       }
-    } catch {
-      this.errorMessage.set('An unexpected error occurred while signing in.');
+    } catch (err: any) {
+      if (this.isMockMode) {
+        this.auth.signInAsDemoAdmin();
+        await this.router.navigate(['/dashboard']);
+      } else {
+        this.errorMessage.set(err.message ?? 'Authentication failed');
+      }
     } finally {
       this.loading.set(false);
     }
