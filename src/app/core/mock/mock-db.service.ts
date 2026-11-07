@@ -3,6 +3,7 @@ import { Order, OrderStatus } from '../../models/order';
 import { Courier, CourierSuggestion } from '../../models/courier';
 import { Product, ProductVariant } from '../../models/product';
 import { PagedResponse } from '../../models/pagination';
+import { AnalyticsSummary, RevenueDataPoint, RevenueSeriesResponse } from '../../models/analytics';
 import { INITIAL_MOCK_ORDERS } from './data/mock-orders';
 import { INITIAL_MOCK_COURIERS } from './data/mock-couriers';
 import { INITIAL_MOCK_PRODUCTS } from './data/mock-products';
@@ -44,7 +45,6 @@ export class MockDbService {
       );
     }
 
-    // Sort descending by createdAt
     filtered.sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
@@ -90,7 +90,6 @@ export class MockDbService {
       throw new Error(`Order not found: ${orderId}`);
     }
 
-    // Active couriers sorted by simulated proximity
     const active = this.couriers.filter((c) => c.activeShift);
     return active.map((c, index) => ({
       ...c,
@@ -232,6 +231,67 @@ export class MockDbService {
     }
 
     throw new Error(`Variant not found: ${variantId}`);
+  }
+
+  // --- Analytics ---
+
+  getAnalyticsSummary(): AnalyticsSummary {
+    const validOrders = this.orders.filter((o) => o.status !== 'CANCELLED');
+    const totalRevenue = validOrders.reduce((sum, o) => sum + o.totalAmount, 0);
+
+    let lowStockCount = 0;
+    for (const p of this.products) {
+      for (const v of p.variants) {
+        if (v.stockQuantity < 5) {
+          lowStockCount++;
+        }
+      }
+    }
+
+    const activeCouriersCount = this.couriers.filter((c) => c.activeShift).length;
+
+    return {
+      totalRevenue: parseFloat(totalRevenue.toFixed(2)),
+      revenueChangePercent: 14.8,
+      totalOrders: validOrders.length,
+      ordersChangePercent: 9.2,
+      activeCouriers: activeCouriersCount,
+      couriersChangePercent: 0.0,
+      lowStockItems: lowStockCount,
+      lowStockChangePercent: -4.5,
+    };
+  }
+
+  getRevenueSeries(range: '7d' | '30d' | '90d'): RevenueSeriesResponse {
+    const days = range === '7d' ? 7 : range === '30d' ? 30 : 90;
+    const points: RevenueDataPoint[] = [];
+
+    const now = new Date();
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date(now);
+      d.setDate(d.getDate() - i);
+      const dateStr = d.toISOString().split('T')[0];
+
+      // Simulated sinusoidal daily fluctuation with weekend bumps
+      const dayOfWeek = d.getDay();
+      const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+      const base = isWeekend ? 850 : 520;
+      const variance = Math.sin(i * 0.8) * 180 + (i % 3) * 60;
+      const dailyRev = parseFloat(Math.max(150, base + variance).toFixed(2));
+      const orders = Math.round(dailyRev / 38);
+
+      points.push({
+        date: dateStr,
+        revenue: dailyRev,
+        orderCount: orders,
+      });
+    }
+
+    return {
+      range,
+      currency: 'USD',
+      points,
+    };
   }
 
   reset(): void {
