@@ -55,8 +55,8 @@ This document records all architectural decisions, package version selections, A
 
 | Method | Path | Intended Consumer | Status / Note |
 | :--- | :--- | :--- | :--- |
-| GET | `/admin/analytics/summary` | Dashboard KPI cards | To be mapped in Phase 5 |
-| GET | `/admin/analytics/revenue?range=` | Revenue chart | To be mapped in Phase 5 |
+| GET | `/admin/analytics/summary` | Dashboard KPI cards | Completed in Phase 5 via AnalyticsApi & MockInterceptor |
+| GET | `/admin/analytics/revenue?range=` | Revenue chart | Completed in Phase 5 via AnalyticsApi & MockInterceptor |
 | GET | `/admin/products` | Product catalog table | Completed in Phase 3 via CatalogApi & MockInterceptor |
 | POST / PUT | `/admin/products[/{id}]` | Product editor | Completed in Phase 3 via CatalogApi & MockInterceptor |
 | PATCH | `/admin/variants/{id}/stock` | Variant Stock Matrix | Completed in Phase 3 via CatalogApi & MockInterceptor |
@@ -121,3 +121,22 @@ This document records all architectural decisions, package version selections, A
 - **`DispatchMapPage`**:
   - Floating Telemetry Drawer showing active courier speed gauge, battery bar, heading, and assigned order details.
   - Unassigned Orders Queue allowing one-click auto-dispatch to the closest suggested courier.
+
+---
+
+## 9. Dashboard & Analytics Architecture (Phase 5)
+
+- **`AnalyticsApi`**:
+  - `getSummary()`: Retrieves gross revenue, active orders, online couriers, and low stock alert counters along with period percentage trends.
+  - `getRevenueSeries(range)`: Retrieves daily revenue and order volume series for `'7d' | '30d' | '90d'`.
+- **`StatCardComponent`**:
+  - Reusable KPI metric card with loading pulse skeleton, trend percentage badge (emerald up arrow for positive, rose down arrow for negative), and custom SVG icons (`currency`, `orders`, `truck`, `alert`).
+- **`RevenueChartComponent`**:
+  - Interactive area line chart rendered via `ngx-echarts` and Apache ECharts.
+  - Gradient fill from `rgba(37, 99, 235, 0.22)` to `rgba(37, 99, 235, 0.01)`, smooth curved stroke, and custom tooltip formatting with currency and order volume.
+  - Range switchers (`7 Days`, `30 Days`, `90 Days`) driving dynamic TanStack Query cache keys.
+  - Period summary bar displaying period gross revenue, order volume, and average order value.
+- **`RecentOrdersComponent`**:
+  - Displays recent transactions with status badges, customer names, formatted dates, and deep links into `/orders`.
+- **`DashboardPage`**:
+  - Orchestrates KPI cards, visual charts, recent activity feed, and quick operation buttons to jump to `/dispatch`, `/products/new`, and `/orders`.

@@ -124,6 +124,22 @@ export const mockInterceptor: HttpInterceptorFn = (
     }
   }
 
+  // --- ANALYTICS ---
+
+  // 11. GET /admin/analytics/summary
+  if (method === 'GET' && path === '/admin/analytics/summary') {
+    const summary = mockDb.getAnalyticsSummary();
+    return of(new HttpResponse({ status: 200, body: summary })).pipe(delay(150));
+  }
+
+  // 12. GET /admin/analytics/revenue
+  if (method === 'GET' && path === '/admin/analytics/revenue') {
+    const rawRange = req.params.get('range') || '30d';
+    const range = (rawRange === '7d' || rawRange === '90d' ? rawRange : '30d') as '7d' | '30d' | '90d';
+    const series = mockDb.getRevenueSeries(range);
+    return of(new HttpResponse({ status: 200, body: series })).pipe(delay(150));
+  }
+
   // Default passthrough if endpoint not handled in mock
   return next(req);
 };
