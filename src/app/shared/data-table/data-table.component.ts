@@ -1,0 +1,279 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  input,
+  output,
+  signal,
+} from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import {
+  ColumnDef,
+  FlexRender,
+  PaginationState,
+  Row,
+  SortingState,
+  StockFeatures,
+  createCoreRowModel,
+  createFilteredRowModel,
+  createPaginatedRowModel,
+  createSortedRowModel,
+  injectTable,
+  stockFeatures,
+  tableFeatures,
+} from '@tanstack/angular-table';
+
+const features = tableFeatures(stockFeatures);
+
+@Component({
+  selector: 'app-data-table',
+  standalone: true,
+  imports: [CommonModule, FormsModule, FlexRender],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <div class="border border-neutral-200 rounded-xl overflow-hidden bg-white shadow-xs">
+      <!-- Search & Filter bar -->
+      @if (showFilter()) {
+        <div class="p-4 border-b border-neutral-200 flex items-center justify-between gap-4 bg-neutral-50/50">
+          <div class="relative flex-1 max-w-sm">
+            <input
+              type="text"
+              [ngModel]="globalFilter()"
+              (ngModelChange)="globalFilter.set($event)"
+              [placeholder]="filterPlaceholder()"
+              class="w-full pl-9 pr-3 py-1.5 border border-neutral-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-neutral-900"
+            />
+            <svg
+              class="w-4 h-4 text-neutral-400 absolute left-3 top-2.5"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+          </div>
+
+          <div class="flex items-center gap-2 text-xs text-neutral-500">
+            <span>Show</span>
+            <select
+              [ngModel]="pagination().pageSize"
+              (ngModelChange)="setPageSize($event)"
+              class="px-2 py-1 border border-neutral-300 rounded bg-white text-xs font-medium focus:outline-none cursor-pointer"
+            >
+              <option [value]="10">10</option>
+              <option [value]="25">25</option>
+              <option [value]="50">50</option>
+            </select>
+            <span>entries</span>
+          </div>
+        </div>
+      }
+
+      <!-- Table view -->
+      <div class="overflow-x-auto min-h-[160px]">
+        <table class="w-full text-left text-sm border-collapse">
+          <thead class="bg-neutral-50 border-b border-neutral-200 text-xs text-neutral-600 font-semibold uppercase tracking-wider">
+            @for (headerGroup of table.getHeaderGroups(); track headerGroup.id) {
+              <tr>
+                @for (header of headerGroup.headers; track header.id) {
+                  <th
+                    class="py-3 px-4 select-none"
+                    [class.cursor-pointer]="header.column.getCanSort()"
+                    [class.hover:bg-neutral-100]="header.column.getCanSort()"
+                    (click)="header.column.getToggleSortingHandler()?.($event)"
+                    [attr.aria-sort]="header.column.getIsSorted() ? (header.column.getIsSorted() === 'asc' ? 'ascending' : 'descending') : undefined"
+                  >
+                    <div class="flex items-center gap-1.5">
+                      <ng-container *flexRender="header.column.columnDef.header; props: header.getContext(); let headerContent">
+                        {{ headerContent }}
+                      </ng-container>
+
+                      @if (header.column.getCanSort()) {
+                        <span class="text-neutral-400 text-xs">
+                          @switch (header.column.getIsSorted()) {
+                            @case ('asc') { <span>↑</span> }
+                            @case ('desc') { <span>↓</span> }
+                            @default { <span class="opacity-30">↕</span> }
+                          }
+                        </span>
+                      }
+                    </div>
+                  </th>
+                }
+              </tr>
+            }
+          </thead>
+
+          <tbody class="divide-y divide-neutral-100">
+            @if (loading()) {
+              <!-- Skeleton Loading rows -->
+              @for (i of skeletonRows; track i) {
+                <tr class="animate-pulse">
+                  @for (col of columns(); track $index) {
+                    <td class="py-3.5 px-4">
+                      <div class="h-4 bg-neutral-200 rounded w-3/4"></div>
+                    </td>
+                  }
+                </tr>
+              }
+            } @else if (error()) {
+              <!-- Error state -->
+              <tr>
+                <td [attr.colspan]="columns().length" class="p-8 text-center">
+                  <div class="max-w-md mx-auto text-red-600">
+                    <svg class="w-8 h-8 mx-auto mb-2 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                    </svg>
+                    <p class="font-medium text-sm">{{ error() }}</p>
+                  </div>
+                </td>
+              </tr>
+            } @else if (table.getRowModel().rows.length === 0) {
+              <!-- Empty state -->
+              <tr>
+                <td [attr.colspan]="columns().length" class="p-12 text-center text-neutral-500">
+                  <svg class="w-10 h-10 mx-auto text-neutral-300 mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" />
+                  </svg>
+                  <p class="font-medium text-sm text-neutral-700">{{ emptyMessage() }}</p>
+                  <p class="text-xs text-neutral-400 mt-1">Try adjusting your filters or search keywords.</p>
+                </td>
+              </tr>
+            } @else {
+              <!-- Data rows -->
+              @for (row of table.getRowModel().rows; track row.id) {
+                <tr
+                  (click)="onRowClicked(row)"
+                  class="hover:bg-neutral-50/80 transition-colors cursor-pointer"
+                >
+                  @for (cell of row.getVisibleCells(); track cell.id) {
+                    <td class="py-3 px-4">
+                      <ng-container *flexRender="cell.column.columnDef.cell; props: cell.getContext(); let cellContent">
+                        {{ cellContent }}
+                      </ng-container>
+                    </td>
+                  }
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Pagination bar -->
+      @if (!loading() && !error() && table.getRowModel().rows.length > 0) {
+        <div class="px-4 py-3 border-t border-neutral-200 bg-neutral-50/50 flex items-center justify-between text-xs text-neutral-600">
+          <div>
+            Showing
+            <span class="font-semibold text-neutral-900">{{ startIndex() }}</span>
+            to
+            <span class="font-semibold text-neutral-900">{{ endIndex() }}</span>
+            of
+            <span class="font-semibold text-neutral-900">{{ totalRows() }}</span>
+            results
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <button
+              type="button"
+              (click)="table.previousPage()"
+              [disabled]="!table.getCanPreviousPage()"
+              class="px-2.5 py-1 border border-neutral-300 rounded-md bg-white hover:bg-neutral-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium transition-colors cursor-pointer"
+            >
+              Previous
+            </button>
+            <span class="px-2 text-neutral-700">
+              Page <span class="font-semibold">{{ currentPage() }}</span> of <span class="font-semibold">{{ pageCount() }}</span>
+            </span>
+            <button
+              type="button"
+              (click)="table.nextPage()"
+              [disabled]="!table.getCanNextPage()"
+              class="px-2.5 py-1 border border-neutral-300 rounded-md bg-white hover:bg-neutral-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium transition-colors cursor-pointer"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      }
+    </div>
+  `,
+})
+export class DataTableComponent<T extends Record<string, any>> {
+  readonly data = input.required<T[]>();
+  readonly columns = input.required<ColumnDef<StockFeatures, T, any>[]>();
+  readonly loading = input<boolean>(false);
+  readonly error = input<string | null>(null);
+  readonly emptyMessage = input<string>('No records found.');
+  readonly showFilter = input<boolean>(true);
+  readonly filterPlaceholder = input<string>('Search table...');
+  readonly initialPageSize = input<number>(10);
+
+  readonly rowClick = output<T>();
+
+  protected readonly sorting = signal<SortingState>([]);
+  protected readonly pagination = signal<PaginationState>({ pageIndex: 0, pageSize: 10 });
+  protected readonly globalFilter = signal<string>('');
+
+  protected readonly skeletonRows = [1, 2, 3, 4, 5];
+
+  constructor() {
+    effect(() => {
+      const size = this.initialPageSize();
+      this.pagination.update((prev) => ({ ...prev, pageSize: size }));
+    });
+  }
+
+  protected readonly table = injectTable(() => ({
+    features,
+    data: this.data(),
+    columns: this.columns(),
+    createCoreRowModel: createCoreRowModel(),
+    createSortedRowModel: createSortedRowModel(),
+    createPaginatedRowModel: createPaginatedRowModel(),
+    createFilteredRowModel: createFilteredRowModel(),
+    state: {
+      sorting: this.sorting(),
+      pagination: this.pagination(),
+      globalFilter: this.globalFilter(),
+    },
+    onSortingChange: (updater) => {
+      this.sorting.update(typeof updater === 'function' ? updater : () => updater);
+    },
+    onPaginationChange: (updater) => {
+      this.pagination.update(typeof updater === 'function' ? updater : () => updater);
+    },
+    onGlobalFilterChange: (updater) => {
+      this.globalFilter.update(typeof updater === 'function' ? updater : () => updater);
+    },
+  }));
+
+  protected readonly totalRows = computed(() => this.table.getFilteredRowModel().rows.length);
+
+  protected readonly currentPage = computed(() => this.pagination().pageIndex + 1);
+
+  protected readonly pageCount = computed(() => Math.max(1, this.table.getPageCount()));
+
+  protected readonly startIndex = computed(() => {
+    if (this.totalRows() === 0) return 0;
+    return this.pagination().pageIndex * this.pagination().pageSize + 1;
+  });
+
+  protected readonly endIndex = computed(() => {
+    return Math.min(
+      this.totalRows(),
+      (this.pagination().pageIndex + 1) * this.pagination().pageSize
+    );
+  });
+
+  protected onRowClicked(row: Row<StockFeatures, T>): void {
+    this.rowClick.emit(row.original);
+  }
+
+  protected setPageSize(val: string | number): void {
+    const size = Number(val);
+    this.table.setPageSize(size);
+  }
+}

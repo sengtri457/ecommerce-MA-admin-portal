@@ -16,13 +16,34 @@ This document records all architectural decisions, package version selections, A
 ## 2. Dependencies & Version Alignments
 
 - **`ngx-echarts`**: Pin to `^21.0.0` because `ngx-echarts@22.0.0` enforces peer dependency `@angular/core@>=22.0.0`.
+- **`@tanstack/angular-table` v9**: Configured with `tableFeatures(stockFeatures)` and row models (`createCoreRowModel`, `createSortedRowModel`, `createPaginatedRowModel`, `createFilteredRowModel`) matching the v9 API.
 - **ECharts Lazy Loading**: `provideEchartsCore({ echarts: () => import('echarts') })` is used in `app.config.ts` to keep the initial bundle lightweight and load ECharts dynamically only when chart components render.
 - **Tailwind CSS**: Tailwind CSS v4 (`@tailwindcss/postcss`) with CSS-first configuration and `@import "tailwindcss";` in `src/styles.css`.
-- **Mapbox GL CSS**: Included via `@import "mapbox-gl/dist/mapbox-gl.css";` in `src/styles.css`.
+- **Mapbox GL & Angular CDK CSS**: Included via `@import "mapbox-gl/dist/mapbox-gl.css";`, `@import "@angular/cdk/overlay-prebuilt.css";`, and `@import "@angular/cdk/a11y-prebuilt.css";` in `src/styles.css`.
 
 ---
 
-## 3. Environment & Security
+## 3. Shared UI Components (Phase 1)
+
+- **`DataTable<T>`**:
+  - Fully typed generic table component (`<T extends Record<string, any>>`).
+  - Supports column sorting, global search filtering, and client/server pagination.
+  - Built-in loading skeletons, error state alerts, and empty state illustrations.
+- **`StatusBadge`**:
+  - Universal status indicator mapping `OrderStatus` (`PAYMENT_PENDING`, `PAID`, `PROCESSING`, `DISPATCHED`, `DELIVERED`, `CANCELLED`) and stock levels to semantic Tailwind colors.
+  - Accessible via `role="status"`.
+- **`ConfirmDialog` & `ConfirmDialogService`**:
+  - Modal confirmation dialog with standard and destructive (`danger: true`) variants.
+  - Implements focus trap (`cdkTrapFocus`, `cdkTrapFocusAutoCapture`) and keyboard accessibility (`Escape` key cancellation).
+  - Imperative service returns `Promise<boolean>`.
+- **`ImageUpload`**:
+  - Maximum upload size strictly limited to **5 MB**.
+  - Non-image MIME types rejected before upload with user feedback.
+  - Automatic client-side canvas conversion to WebP format before streaming to Supabase Storage bucket (`product-images`).
+
+---
+
+## 4. Environment & Security
 
 - **Supabase Credentials**: Configured with placeholders in `src/environments/environment.ts` and `src/environments/environment.development.ts`. Real keys should be supplied prior to production deployment.
 - **Role Verification**: `AuthService.isAdmin` strictly checks `session.user.app_metadata.role` (`ADMIN` or `ROLE_ADMIN`) and never reads `user_metadata`.
@@ -30,7 +51,7 @@ This document records all architectural decisions, package version selections, A
 
 ---
 
-## 4. API Assumptions (Phase 0 -> Phase 2-6)
+## 5. API Assumptions (Phase 0 -> Phase 2-6)
 
 | Method | Path | Intended Consumer | Status / Note |
 | :--- | :--- | :--- | :--- |
