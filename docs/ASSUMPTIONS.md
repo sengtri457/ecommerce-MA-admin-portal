@@ -60,9 +60,27 @@ This document records all architectural decisions, package version selections, A
 | GET | `/admin/products` | Product catalog table | To be mapped in Phase 3 |
 | POST / PUT | `/admin/products[/{id}]` | Product editor | To be mapped in Phase 3 |
 | PATCH | `/admin/variants/{id}/stock` | Variant Stock Matrix | To be mapped in Phase 3 |
-| GET | `/admin/orders?status=&page=` | Orders table | To be mapped in Phase 2 |
-| POST | `/admin/orders/{id}/transition` | Order state pipeline | To be mapped in Phase 2 |
-| GET | `/admin/orders/{id}/courier-suggestions` | Dispatch map | To be mapped in Phase 4 |
-| POST | `/admin/orders/{id}/assign-courier` | Dispatch map | To be mapped in Phase 4 |
+| GET | `/admin/orders?status=&page=` | Orders table | Completed in Phase 2 via OrdersApi & MockInterceptor |
+| POST | `/admin/orders/{id}/transition` | Order state pipeline | Completed in Phase 2 via OrdersApi & MockInterceptor |
+| GET | `/admin/orders/{id}/courier-suggestions` | Courier assignment | Completed in Phase 2 via OrdersApi & MockInterceptor |
+| POST | `/admin/orders/{id}/assign-courier` | Courier assignment | Completed in Phase 2 via OrdersApi & MockInterceptor |
 | GET | `/admin/couriers` | Courier fleet list | To be mapped in Phase 6 |
 | GET | `/admin/customers` | Customer directory | To be mapped in Phase 6 |
+
+---
+
+## 6. Pluggable Mock Layer & Phase 2 Decisions
+
+- **In-Memory Mock Database (`MockDbService`)**:
+  - Activated whenever `environment.useMockData === true`.
+  - Maintains stateful in-memory records of orders and couriers, allowing status transitions and courier assignments to persist during an active session.
+  - Implements Spring Boot standard pagination response format (`content`, `totalElements`, `totalPages`, `size`, `number`).
+- **Mock Interceptor (`mockInterceptor`)**:
+  - Intercepts requests targeting `${environment.apiBaseUrl}/admin/orders*` before network dispatch.
+  - Injects simulated 150ms network delay to ensure TanStack Query loading skeletons and pending button states behave realistically.
+- **Orders Transition Pipeline & Drawer UI (`OrdersPage` & `OrderActionsComponent`)**:
+  - Filter tabs for all order states (`ALL`, `PAYMENT_PENDING`, `PAID`, `PROCESSING`, `DISPATCHED`, `DELIVERED`, `CANCELLED`).
+  - Action buttons strictly enforce `ORDER_TRANSITIONS` state machine rules.
+  - Order cancellation mandates user confirmation via `ConfirmDialogService` with `danger: true`.
+  - Courier assignment opens a modal with closest available couriers (simulated PostGIS calculation from backend/mock), providing distance and ETA.
+  - Selecting an order opens a full slide-out order details drawer with item breakdown, customer phone, delivery address, and live action triggers.

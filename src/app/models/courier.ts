@@ -11,3 +11,20 @@ export interface CourierTelemetry {
   orderId?: string;
   updatedAt: string; // ISO 8601
 }
+
+export interface Courier {
+  id: string;
+  name: string;
+  phone: string;
+  vehicleType: VehicleType;
+  plateNumber: string;
+  activeShift: boolean;
+  batteryPercent: number;
+  currentLatitude: number;
+  currentLongitude: number;
+}
+
+export interface CourierSuggestion extends Courier {
+  distanceKm: number;
+  estimatedArrivalMinutes: number;
+}
