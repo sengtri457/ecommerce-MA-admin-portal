@@ -9,7 +9,7 @@ import { HeaderComponent } from './header.component';
   imports: [RouterOutlet, AdminSidebarComponent, HeaderComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="min-h-screen flex bg-neutral-50 text-neutral-900">
+    <div class="min-h-screen bg-[#F8F9FA] text-neutral-900 relative">
       <!-- Mobile sidebar backdrop -->
       @if (sidebarOpen()) {
         <div
@@ -18,17 +18,17 @@ import { HeaderComponent } from './header.component';
         ></div>
       }
 
-      <!-- Sidebar -->
+      <!-- Fixed Full-Height Sidebar (100vh) -->
       <app-admin-sidebar
         [isOpen]="sidebarOpen()"
         (closeSidebar)="sidebarOpen.set(false)"
       />
 
-      <!-- Main workspace -->
-      <div class="flex-1 flex flex-col min-w-0">
+      <!-- Main workspace: offset by 256px (w-64) for the fixed sidebar on lg screens -->
+      <div class="lg:pl-64 flex flex-col min-h-screen min-w-0">
         <app-header (toggleSidebar)="sidebarOpen.update(v => !v)" />
 
-        <main class="flex-1 p-6 overflow-y-auto">
+        <main class="flex-1 p-8 overflow-y-auto">
           <router-outlet />
         </main>
       </div>
