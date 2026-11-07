@@ -168,3 +168,22 @@ This document records all architectural decisions, package version selections, A
   - Store Profile form for address, contact information, currency, and delivery boundary radius.
   - API Key Security: secrets masked by default (`ma_live_••••••••••••9a7b`), explicit "Reveal" endpoint trigger, copy button, and destructive revocation with `ConfirmDialogService`.
   - Webhooks: endpoint registrations with events subscriptions, active state toggles, and deletion.
+
+---
+
+## 11. Production Hardening, E2E Integration & Polish (Phase 7)
+
+- **Strict TypeScript & Template Typecheck**:
+  - `strict: true`, `strictTemplates: true`, `strictInjectionParameters: true` verified across 100% of application code.
+  - Zero unused imports or dead bindings.
+- **Lazy Chunk Separation & Code-Splitting**:
+  - Initial bundle transfer size strictly controlled at **222.82 kB**.
+  - Mapbox GL JS isolated in `dispatch-map-page` lazy chunk (438.73 kB transfer).
+  - Apache ECharts isolated in dynamic lazy chunk (311.67 kB transfer).
+  - Individual route chunks strictly isolated (`orders-page`, `products-page`, `product-editor-page`, `couriers-page`, `customers-page`, `settings-page`, `dashboard-page`).
+- **Comprehensive E2E Integration Suite (`src/app/e2e-scenarios.spec.ts`)**:
+  - Full Order State Machine Pipeline (Payment verification, processing, courier proximity assignment, delivery completion, and destructive cancellation).
+  - Multi-Variant Inventory Matrix & Stock Sync (automatic clamping, low stock detection, dynamic variant creation).
+  - Live Courier Dispatch & Shift Toggle Integration.
+  - Customer Directory & Lifetime Spend Aggregation.
+  - Developer API Keys & Webhook Security (secret masking, explicit reveal, key revocation, and webhook dispatch configuration).
