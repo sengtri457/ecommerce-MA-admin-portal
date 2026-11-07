@@ -57,9 +57,9 @@ This document records all architectural decisions, package version selections, A
 | :--- | :--- | :--- | :--- |
 | GET | `/admin/analytics/summary` | Dashboard KPI cards | To be mapped in Phase 5 |
 | GET | `/admin/analytics/revenue?range=` | Revenue chart | To be mapped in Phase 5 |
-| GET | `/admin/products` | Product catalog table | To be mapped in Phase 3 |
-| POST / PUT | `/admin/products[/{id}]` | Product editor | To be mapped in Phase 3 |
-| PATCH | `/admin/variants/{id}/stock` | Variant Stock Matrix | To be mapped in Phase 3 |
+| GET | `/admin/products` | Product catalog table | Completed in Phase 3 via CatalogApi & MockInterceptor |
+| POST / PUT | `/admin/products[/{id}]` | Product editor | Completed in Phase 3 via CatalogApi & MockInterceptor |
+| PATCH | `/admin/variants/{id}/stock` | Variant Stock Matrix | Completed in Phase 3 via CatalogApi & MockInterceptor |
 | GET | `/admin/orders?status=&page=` | Orders table | Completed in Phase 2 via OrdersApi & MockInterceptor |
 | POST | `/admin/orders/{id}/transition` | Order state pipeline | Completed in Phase 2 via OrdersApi & MockInterceptor |
 | GET | `/admin/orders/{id}/courier-suggestions` | Courier assignment | Completed in Phase 2 via OrdersApi & MockInterceptor |
@@ -73,10 +73,10 @@ This document records all architectural decisions, package version selections, A
 
 - **In-Memory Mock Database (`MockDbService`)**:
   - Activated whenever `environment.useMockData === true`.
-  - Maintains stateful in-memory records of orders and couriers, allowing status transitions and courier assignments to persist during an active session.
+  - Maintains stateful in-memory records of orders, couriers, and products, allowing status transitions, stock updates, and assignments to persist during an active session.
   - Implements Spring Boot standard pagination response format (`content`, `totalElements`, `totalPages`, `size`, `number`).
 - **Mock Interceptor (`mockInterceptor`)**:
-  - Intercepts requests targeting `${environment.apiBaseUrl}/admin/orders*` before network dispatch.
+  - Intercepts requests targeting `${environment.apiBaseUrl}/admin/orders*`, `/admin/products*`, and `/admin/variants*` before network dispatch.
   - Injects simulated 150ms network delay to ensure TanStack Query loading skeletons and pending button states behave realistically.
 - **Orders Transition Pipeline & Drawer UI (`OrdersPage` & `OrderActionsComponent`)**:
   - Filter tabs for all order states (`ALL`, `PAYMENT_PENDING`, `PAID`, `PROCESSING`, `DISPATCHED`, `DELIVERED`, `CANCELLED`).
@@ -84,3 +84,22 @@ This document records all architectural decisions, package version selections, A
   - Order cancellation mandates user confirmation via `ConfirmDialogService` with `danger: true`.
   - Courier assignment opens a modal with closest available couriers (simulated PostGIS calculation from backend/mock), providing distance and ETA.
   - Selecting an order opens a full slide-out order details drawer with item breakdown, customer phone, delivery address, and live action triggers.
+
+---
+
+## 7. Products & Multi-Variant Stock Matrix (Phase 3)
+
+- **`VariantStockMatrixComponent`**:
+  - Visual matrix table with color swatches bound to variant hex codes.
+  - Inline stock editing: commits strictly on `change` (blur) or `Enter`. Keystrokes do not fire HTTP calls.
+  - Negative and non-numeric inputs automatically clamped to `0`.
+  - Inventory status badges (`Out of Stock`, `Low Stock`, `In Stock`) reflect saved server values.
+  - Reverts field value and displays error banner if server mutation fails.
+- **`ProductEditorPage`**:
+  - Typed reactive form managing product metadata, category assignment, and dynamic variant FormArray.
+  - Integrated with `ImageUploadComponent` for WebP conversion and Supabase upload.
+  - Supports dual modes: creation (`/products/new`) and editing (`/products/:id/edit`).
+- **`ProductsPage`**:
+  - Filter by category (`ALL`, `Tops`, `Bottoms`, `Outerwear`, `Accessories`, `Footwear`).
+  - Displays total variants, base price, total inventory units, and stock status.
+  - Selecting a product opens the slide-out variant stock drawer to edit SKU quantities on the fly.

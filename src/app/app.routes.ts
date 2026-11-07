@@ -33,6 +33,10 @@ export const routes: Routes = [
         loadComponent: () => import('./features/products/product-editor.page').then((m) => m.ProductEditorPage),
       },
       {
+        path: 'products/:id/edit',
+        loadComponent: () => import('./features/products/product-editor.page').then((m) => m.ProductEditorPage),
+      },
+      {
         path: 'orders',
         loadComponent: () => import('./features/orders/orders.page').then((m) => m.OrdersPage),
       },

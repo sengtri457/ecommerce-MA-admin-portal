@@ -1,9 +1,11 @@
 import { Injectable } from '@angular/core';
 import { Order, OrderStatus } from '../../models/order';
 import { Courier, CourierSuggestion } from '../../models/courier';
+import { Product, ProductVariant } from '../../models/product';
 import { PagedResponse } from '../../models/pagination';
 import { INITIAL_MOCK_ORDERS } from './data/mock-orders';
 import { INITIAL_MOCK_COURIERS } from './data/mock-couriers';
+import { INITIAL_MOCK_PRODUCTS } from './data/mock-products';
 
 @Injectable({
   providedIn: 'root',
@@ -11,6 +13,9 @@ import { INITIAL_MOCK_COURIERS } from './data/mock-couriers';
 export class MockDbService {
   private orders: Order[] = JSON.parse(JSON.stringify(INITIAL_MOCK_ORDERS));
   private couriers: Courier[] = JSON.parse(JSON.stringify(INITIAL_MOCK_COURIERS));
+  private products: Product[] = JSON.parse(JSON.stringify(INITIAL_MOCK_PRODUCTS));
+
+  // --- Orders ---
 
   getOrders(params: {
     status?: string | null;
@@ -120,8 +125,118 @@ export class MockDbService {
     return [...this.couriers];
   }
 
+  // --- Products & Variants ---
+
+  getProducts(params: {
+    page?: number;
+    size?: number;
+    search?: string | null;
+    category?: string | null;
+  }): PagedResponse<Product> {
+    const page = params.page ?? 0;
+    const size = params.size ?? 10;
+    const search = params.search?.trim().toLowerCase();
+    const category = params.category?.trim();
+
+    let filtered = [...this.products];
+
+    if (category && category !== 'ALL') {
+      filtered = filtered.filter(
+        (p) => p.category.toLowerCase() === category.toLowerCase()
+      );
+    }
+
+    if (search) {
+      filtered = filtered.filter(
+        (p) =>
+          p.title.toLowerCase().includes(search) ||
+          p.description.toLowerCase().includes(search) ||
+          p.variants.some((v) => v.sku.toLowerCase().includes(search))
+      );
+    }
+
+    filtered.sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+
+    const totalElements = filtered.length;
+    const totalPages = Math.ceil(totalElements / size) || 1;
+    const startIndex = page * size;
+    const content = filtered.slice(startIndex, startIndex + size);
+
+    return {
+      content,
+      totalElements,
+      totalPages,
+      size,
+      number: page,
+    };
+  }
+
+  getProductById(id: string): Product | undefined {
+    return this.products.find((p) => p.id === id);
+  }
+
+  createProduct(data: Omit<Product, 'id' | 'createdAt' | 'updatedAt'>): Product {
+    const newId = `prod-${Date.now().toString().slice(-4)}`;
+    const now = new Date().toISOString();
+
+    const variants: ProductVariant[] = (data.variants || []).map((v, i) => ({
+      ...v,
+      id: v.id || `var-${newId}-${i + 1}`,
+      productId: newId,
+    }));
+
+    const newProduct: Product = {
+      ...data,
+      id: newId,
+      variants,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    this.products.unshift(newProduct);
+    return newProduct;
+  }
+
+  updateProduct(id: string, updates: Partial<Product>): Product {
+    const index = this.products.findIndex((p) => p.id === id);
+    if (index === -1) {
+      throw new Error(`Product not found: ${id}`);
+    }
+
+    const current = this.products[index];
+    const updated: Product = {
+      ...current,
+      ...updates,
+      updatedAt: new Date().toISOString(),
+    };
+
+    this.products[index] = updated;
+    return updated;
+  }
+
+  updateVariantStock(variantId: string, stockQuantity: number): ProductVariant {
+    for (const product of this.products) {
+      const variantIndex = product.variants.findIndex((v) => v.id === variantId);
+      if (variantIndex !== -1) {
+        const updatedVariant: ProductVariant = {
+          ...product.variants[variantIndex],
+          stockQuantity: Math.max(0, Math.floor(stockQuantity)),
+        };
+
+        product.variants[variantIndex] = updatedVariant;
+        product.updatedAt = new Date().toISOString();
+        return updatedVariant;
+      }
+    }
+
+    throw new Error(`Variant not found: ${variantId}`);
+  }
+
   reset(): void {
     this.orders = JSON.parse(JSON.stringify(INITIAL_MOCK_ORDERS));
     this.couriers = JSON.parse(JSON.stringify(INITIAL_MOCK_COURIERS));
+    this.products = JSON.parse(JSON.stringify(INITIAL_MOCK_PRODUCTS));
   }
 }

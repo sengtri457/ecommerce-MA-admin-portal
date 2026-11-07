@@ -4,6 +4,7 @@ import { Observable, delay, of } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { MockDbService } from './mock-db.service';
 import { OrderStatus } from '../../models/order';
+import { Product } from '../../models/product';
 
 export const mockInterceptor: HttpInterceptorFn = (
   req: HttpRequest<unknown>,
@@ -16,6 +17,8 @@ export const mockInterceptor: HttpInterceptorFn = (
   const mockDb = inject(MockDbService);
   const path = req.url.slice(environment.apiBaseUrl.length);
   const method = req.method;
+
+  // --- ORDERS ---
 
   // 1. GET /admin/orders
   if (method === 'GET' && path === '/admin/orders') {
@@ -63,6 +66,62 @@ export const mockInterceptor: HttpInterceptorFn = (
       return of(new HttpResponse({ status: 404, body: { message: 'Order not found' } })).pipe(delay(150));
     }
     return of(new HttpResponse({ status: 200, body: order })).pipe(delay(150));
+  }
+
+  // --- PRODUCTS & VARIANTS ---
+
+  // 6. PATCH /admin/variants/:id/stock
+  const variantStockMatch = path.match(/^\/admin\/variants\/([^/]+)\/stock$/);
+  if (method === 'PATCH' && variantStockMatch) {
+    const variantId = variantStockMatch[1];
+    const body = req.body as { stockQuantity: number };
+    try {
+      const updated = mockDb.updateVariantStock(variantId, body.stockQuantity);
+      return of(new HttpResponse({ status: 200, body: updated })).pipe(delay(150));
+    } catch (e: any) {
+      return of(new HttpResponse({ status: 404, body: { message: e.message } })).pipe(delay(150));
+    }
+  }
+
+  // 7. GET /admin/products
+  if (method === 'GET' && path === '/admin/products') {
+    const page = req.params.has('page') ? Number(req.params.get('page')) : 0;
+    const size = req.params.has('size') ? Number(req.params.get('size')) : 10;
+    const search = req.params.get('search');
+    const category = req.params.get('category');
+
+    const result = mockDb.getProducts({ page, size, search, category });
+    return of(new HttpResponse({ status: 200, body: result })).pipe(delay(150));
+  }
+
+  // 8. POST /admin/products
+  if (method === 'POST' && path === '/admin/products') {
+    const body = req.body as Omit<Product, 'id' | 'createdAt' | 'updatedAt'>;
+    const created = mockDb.createProduct(body);
+    return of(new HttpResponse({ status: 201, body: created })).pipe(delay(150));
+  }
+
+  // 9. GET /admin/products/:id
+  const productByIdMatch = path.match(/^\/admin\/products\/([^/]+)$/);
+  if (method === 'GET' && productByIdMatch) {
+    const productId = productByIdMatch[1];
+    const prod = mockDb.getProductById(productId);
+    if (!prod) {
+      return of(new HttpResponse({ status: 404, body: { message: 'Product not found' } })).pipe(delay(150));
+    }
+    return of(new HttpResponse({ status: 200, body: prod })).pipe(delay(150));
+  }
+
+  // 10. PUT /admin/products/:id
+  if (method === 'PUT' && productByIdMatch) {
+    const productId = productByIdMatch[1];
+    const body = req.body as Partial<Product>;
+    try {
+      const updated = mockDb.updateProduct(productId, body);
+      return of(new HttpResponse({ status: 200, body: updated })).pipe(delay(150));
+    } catch (e: any) {
+      return of(new HttpResponse({ status: 404, body: { message: e.message } })).pipe(delay(150));
+    }
   }
 
   // Default passthrough if endpoint not handled in mock
