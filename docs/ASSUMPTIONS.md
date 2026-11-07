@@ -64,8 +64,17 @@ This document records all architectural decisions, package version selections, A
 | POST | `/admin/orders/{id}/transition` | Order state pipeline | Completed in Phase 2 via OrdersApi & MockInterceptor |
 | GET | `/admin/orders/{id}/courier-suggestions` | Courier assignment | Completed in Phase 2 & 4 via OrdersApi & MockInterceptor |
 | POST | `/admin/orders/{id}/assign-courier` | Courier assignment | Completed in Phase 2 & 4 via OrdersApi & MockInterceptor |
-| GET | `/admin/couriers` | Courier fleet list | To be mapped in Phase 6 |
-| GET | `/admin/customers` | Customer directory | To be mapped in Phase 6 |
+| GET | `/admin/couriers` | Courier fleet directory | Completed in Phase 6 via CouriersApi & MockInterceptor |
+| PATCH | `/admin/couriers/{id}/shift` | Courier shift toggle | Completed in Phase 6 via CouriersApi & MockInterceptor |
+| POST | `/admin/couriers` | Onboard new courier | Completed in Phase 6 via CouriersApi & MockInterceptor |
+| GET | `/admin/customers` | Customer directory | Completed in Phase 6 via CustomersApi & MockInterceptor |
+| GET | `/admin/customers/{id}` | Customer detail & orders | Completed in Phase 6 via CustomersApi & MockInterceptor |
+| GET / PUT | `/admin/settings/profile` | Store Profile | Completed in Phase 6 via SettingsApi & MockInterceptor |
+| GET / POST | `/admin/settings/api-keys` | API Key Management | Completed in Phase 6 via SettingsApi & MockInterceptor |
+| POST | `/admin/settings/api-keys/{id}/reveal`| Reveal API Key Secret | Completed in Phase 6 via SettingsApi & MockInterceptor |
+| DELETE | `/admin/settings/api-keys/{id}` | Revoke API Key | Completed in Phase 6 via SettingsApi & MockInterceptor |
+| GET / POST | `/admin/settings/webhooks` | Webhook Subscriptions | Completed in Phase 6 via SettingsApi & MockInterceptor |
+| PATCH / DELETE | `/admin/settings/webhooks/{id}*` | Webhook state/delete | Completed in Phase 6 via SettingsApi & MockInterceptor |
 
 ---
 
@@ -140,3 +149,22 @@ This document records all architectural decisions, package version selections, A
   - Displays recent transactions with status badges, customer names, formatted dates, and deep links into `/orders`.
 - **`DashboardPage`**:
   - Orchestrates KPI cards, visual charts, recent activity feed, and quick operation buttons to jump to `/dispatch`, `/products/new`, and `/orders`.
+
+---
+
+## 10. Couriers, Customers & Settings Architecture (Phase 6)
+
+- **`CouriersPage`**:
+  - Fleet table with courier name, vehicle type badges (`🛵 Scooter`, `🚐 Delivery Van`), plate numbers, and battery progress bars.
+  - Shift filter tabs (`All Fleet`, `On Shift`, `Off Shift`), vehicle filter (`All`, `Scooter`, `Van`), and search.
+  - Shift toggle action calling `PATCH /admin/couriers/:id/shift` with reactive cache invalidation.
+  - Onboard Courier modal form for rapid fleet registration.
+- **`CustomersPage`**:
+  - Customer directory displaying avatar, contact numbers, order count, lifetime spend, and joined date.
+  - Customer detail slide-out drawer rendering order history and status badges.
+  - Direct drill-down action navigating to `/orders?search=customerName`.
+- **`SettingsPage`**:
+  - Three-tab interface (`Store Profile`, `API Keys & Security`, `Webhooks`).
+  - Store Profile form for address, contact information, currency, and delivery boundary radius.
+  - API Key Security: secrets masked by default (`ma_live_••••••••••••9a7b`), explicit "Reveal" endpoint trigger, copy button, and destructive revocation with `ConfirmDialogService`.
+  - Webhooks: endpoint registrations with events subscriptions, active state toggles, and deletion.
