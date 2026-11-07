@@ -2,7 +2,8 @@
   "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
   "version": 1,
   "cli": {
-    "packageManager": "npm"
+    "packageManager": "npm",
+    "analytics": "3bf31dd4-1a71-442a-9670-ca8d1c93da7f"
   },
   "newProjectRoot": "projects",
   "projects": {
@@ -57,6 +58,9 @@
             ],
             "polyfills": [
               "zone.js"
+            ],
+            "allowedCommonJsDependencies": [
+              "mapbox-gl"
             ]
           },
           "configurations": {
