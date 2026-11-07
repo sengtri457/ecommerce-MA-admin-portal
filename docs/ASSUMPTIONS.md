@@ -62,8 +62,8 @@ This document records all architectural decisions, package version selections, A
 | PATCH | `/admin/variants/{id}/stock` | Variant Stock Matrix | Completed in Phase 3 via CatalogApi & MockInterceptor |
 | GET | `/admin/orders?status=&page=` | Orders table | Completed in Phase 2 via OrdersApi & MockInterceptor |
 | POST | `/admin/orders/{id}/transition` | Order state pipeline | Completed in Phase 2 via OrdersApi & MockInterceptor |
-| GET | `/admin/orders/{id}/courier-suggestions` | Courier assignment | Completed in Phase 2 via OrdersApi & MockInterceptor |
-| POST | `/admin/orders/{id}/assign-courier` | Courier assignment | Completed in Phase 2 via OrdersApi & MockInterceptor |
+| GET | `/admin/orders/{id}/courier-suggestions` | Courier assignment | Completed in Phase 2 & 4 via OrdersApi & MockInterceptor |
+| POST | `/admin/orders/{id}/assign-courier` | Courier assignment | Completed in Phase 2 & 4 via OrdersApi & MockInterceptor |
 | GET | `/admin/couriers` | Courier fleet list | To be mapped in Phase 6 |
 | GET | `/admin/customers` | Customer directory | To be mapped in Phase 6 |
 
@@ -103,3 +103,21 @@ This document records all architectural decisions, package version selections, A
   - Filter by category (`ALL`, `Tops`, `Bottoms`, `Outerwear`, `Accessories`, `Footwear`).
   - Displays total variants, base price, total inventory units, and stock status.
   - Selecting a product opens the slide-out variant stock drawer to edit SKU quantities on the fly.
+
+---
+
+## 8. Live Dispatch & Fleet Tracking Map (Phase 4)
+
+- **`FleetRealtimeService`**:
+  - Connects to Supabase Realtime channel `fleet:telemetry` on event `location_update`.
+  - Includes a simulated mock telemetry generator for local testing in Phnom Penh coordinates (`[104.9282, 11.5564]`), emitting dynamic coordinates, bearings, and battery levels every 2.5 seconds.
+  - Strictly cleans up subscriptions, intervals, and memory on `disconnect()` and `ngOnDestroy()`.
+- **`createCourierMarkerElement`**:
+  - Pure DOM factory producing hardware-accelerated directional SVG marker pins with vehicle icons (🛵 / 🚐) and live speed tags.
+- **`FleetTrackingMapComponent`**:
+  - Built with Mapbox GL JS using `mapbox://styles/mapbox/dark-v11`.
+  - Uses `Marker.setLngLat()` and `Marker.setRotation(bearing)` for smooth updates without DOM recreation.
+  - Strictly code-split: Mapbox GL is isolated inside the lazy route chunk for `/dispatch` and does not inflate initial bundle size.
+- **`DispatchMapPage`**:
+  - Floating Telemetry Drawer showing active courier speed gauge, battery bar, heading, and assigned order details.
+  - Unassigned Orders Queue allowing one-click auto-dispatch to the closest suggested courier.
