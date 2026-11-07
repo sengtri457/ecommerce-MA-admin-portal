@@ -1,12 +1,16 @@
 import { Injectable } from '@angular/core';
 import { Order, OrderStatus } from '../../models/order';
-import { Courier, CourierSuggestion } from '../../models/courier';
+import { Courier, CourierSuggestion, VehicleType } from '../../models/courier';
 import { Product, ProductVariant } from '../../models/product';
 import { PagedResponse } from '../../models/pagination';
 import { AnalyticsSummary, RevenueDataPoint, RevenueSeriesResponse } from '../../models/analytics';
+import { Customer, CustomerDetail } from '../../models/customer';
+import { ApiKey, ApiKeySecretResponse, StoreProfile, WebhookConfig } from '../../models/settings';
 import { INITIAL_MOCK_ORDERS } from './data/mock-orders';
 import { INITIAL_MOCK_COURIERS } from './data/mock-couriers';
 import { INITIAL_MOCK_PRODUCTS } from './data/mock-products';
+import { INITIAL_MOCK_CUSTOMERS } from './data/mock-customers';
+import { INITIAL_MOCK_STORE_PROFILE, INITIAL_MOCK_API_KEYS, INITIAL_MOCK_WEBHOOKS } from './data/mock-settings';
 
 @Injectable({
   providedIn: 'root',
@@ -15,6 +19,10 @@ export class MockDbService {
   private orders: Order[] = JSON.parse(JSON.stringify(INITIAL_MOCK_ORDERS));
   private couriers: Courier[] = JSON.parse(JSON.stringify(INITIAL_MOCK_COURIERS));
   private products: Product[] = JSON.parse(JSON.stringify(INITIAL_MOCK_PRODUCTS));
+  private customers: Customer[] = JSON.parse(JSON.stringify(INITIAL_MOCK_CUSTOMERS));
+  private storeProfile: StoreProfile = JSON.parse(JSON.stringify(INITIAL_MOCK_STORE_PROFILE));
+  private apiKeys: (ApiKey & { secretFull: string })[] = JSON.parse(JSON.stringify(INITIAL_MOCK_API_KEYS));
+  private webhooks: WebhookConfig[] = JSON.parse(JSON.stringify(INITIAL_MOCK_WEBHOOKS));
 
   // --- Orders ---
 
@@ -40,8 +48,7 @@ export class MockDbService {
         (o) =>
           o.orderNumber.toLowerCase().includes(search) ||
           o.customerName.toLowerCase().includes(search) ||
-          o.customerPhone.toLowerCase().includes(search) ||
-          o.deliveryAddress.toLowerCase().includes(search)
+          o.customerPhone.toLowerCase().includes(search)
       );
     }
 
@@ -50,9 +57,9 @@ export class MockDbService {
     );
 
     const totalElements = filtered.length;
-    const totalPages = Math.ceil(totalElements / size) || 1;
-    const startIndex = page * size;
-    const content = filtered.slice(startIndex, startIndex + size);
+    const totalPages = Math.ceil(totalElements / size) || 0;
+    const start = page * size;
+    const content = filtered.slice(start, start + size);
 
     return {
       content,
@@ -67,25 +74,25 @@ export class MockDbService {
     return this.orders.find((o) => o.id === id);
   }
 
-  transitionOrder(id: string, to: OrderStatus): Order {
-    const orderIndex = this.orders.findIndex((o) => o.id === id);
-    if (orderIndex === -1) {
+  transitionOrder(id: string, nextStatus: OrderStatus): Order {
+    const index = this.orders.findIndex((o) => o.id === id);
+    if (index === -1) {
       throw new Error(`Order not found: ${id}`);
     }
 
-    const order = this.orders[orderIndex];
+    const current = this.orders[index];
     const updated: Order = {
-      ...order,
-      status: to,
+      ...current,
+      status: nextStatus,
       updatedAt: new Date().toISOString(),
     };
 
-    this.orders[orderIndex] = updated;
+    this.orders[index] = updated;
     return updated;
   }
 
   getCourierSuggestions(orderId: string): CourierSuggestion[] {
-    const order = this.getOrderById(orderId);
+    const order = this.orders.find((o) => o.id === orderId);
     if (!order) {
       throw new Error(`Order not found: ${orderId}`);
     }
@@ -93,8 +100,8 @@ export class MockDbService {
     const active = this.couriers.filter((c) => c.activeShift);
     return active.map((c, index) => ({
       ...c,
-      distanceKm: parseFloat(((index + 1) * 1.35).toFixed(1)),
-      estimatedArrivalMinutes: (index + 1) * 6,
+      distanceKm: parseFloat((1.2 + index * 0.8).toFixed(1)),
+      estimatedArrivalMinutes: 5 + index * 3,
     }));
   }
 
@@ -109,8 +116,9 @@ export class MockDbService {
       throw new Error(`Courier not found: ${courierId}`);
     }
 
+    const current = this.orders[orderIndex];
     const updated: Order = {
-      ...this.orders[orderIndex],
+      ...current,
       courierId,
       status: 'DISPATCHED',
       updatedAt: new Date().toISOString(),
@@ -124,6 +132,232 @@ export class MockDbService {
     return [...this.couriers];
   }
 
+  // --- Couriers Management ---
+
+  getCouriersPaged(params: {
+    page?: number;
+    size?: number;
+    search?: string | null;
+    shift?: 'ON' | 'OFF' | 'ALL';
+    vehicleType?: VehicleType | 'ALL';
+  }): PagedResponse<Courier> {
+    const page = params.page ?? 0;
+    const size = params.size ?? 10;
+    const search = params.search?.trim().toLowerCase();
+    const shift = params.shift ?? 'ALL';
+    const vehicleType = params.vehicleType ?? 'ALL';
+
+    let filtered = [...this.couriers];
+
+    if (shift === 'ON') {
+      filtered = filtered.filter((c) => c.activeShift);
+    } else if (shift === 'OFF') {
+      filtered = filtered.filter((c) => !c.activeShift);
+    }
+
+    if (vehicleType && vehicleType !== 'ALL') {
+      filtered = filtered.filter((c) => c.vehicleType === vehicleType);
+    }
+
+    if (search) {
+      filtered = filtered.filter(
+        (c) =>
+          c.name.toLowerCase().includes(search) ||
+          c.phone.toLowerCase().includes(search) ||
+          c.plateNumber.toLowerCase().includes(search)
+      );
+    }
+
+    const totalElements = filtered.length;
+    const totalPages = Math.ceil(totalElements / size) || 0;
+    const start = page * size;
+    const content = filtered.slice(start, start + size);
+
+    return {
+      content,
+      totalElements,
+      totalPages,
+      size,
+      number: page,
+    };
+  }
+
+  toggleCourierShift(id: string, activeShift: boolean): Courier {
+    const index = this.couriers.findIndex((c) => c.id === id);
+    if (index === -1) {
+      throw new Error(`Courier not found: ${id}`);
+    }
+
+    const updated = {
+      ...this.couriers[index],
+      activeShift,
+    };
+    this.couriers[index] = updated;
+    return updated;
+  }
+
+  createCourier(payload: {
+    name: string;
+    phone: string;
+    vehicleType: VehicleType;
+    plateNumber: string;
+  }): Courier {
+    const newCourier: Courier = {
+      id: `cour-${Date.now().toString().slice(-4)}`,
+      name: payload.name,
+      phone: payload.phone,
+      vehicleType: payload.vehicleType,
+      plateNumber: payload.plateNumber,
+      activeShift: true,
+      batteryPercent: 100,
+      currentLatitude: 11.5564,
+      currentLongitude: 104.9282,
+    };
+
+    this.couriers.unshift(newCourier);
+    return newCourier;
+  }
+
+  // --- Customers Management ---
+
+  getCustomers(params: {
+    page?: number;
+    size?: number;
+    search?: string | null;
+  }): PagedResponse<Customer> {
+    const page = params.page ?? 0;
+    const size = params.size ?? 10;
+    const search = params.search?.trim().toLowerCase();
+
+    let filtered = [...this.customers];
+
+    if (search) {
+      filtered = filtered.filter(
+        (c) =>
+          c.name.toLowerCase().includes(search) ||
+          c.email.toLowerCase().includes(search) ||
+          c.phone.toLowerCase().includes(search)
+      );
+    }
+
+    const totalElements = filtered.length;
+    const totalPages = Math.ceil(totalElements / size) || 0;
+    const start = page * size;
+    const content = filtered.slice(start, start + size);
+
+    return {
+      content,
+      totalElements,
+      totalPages,
+      size,
+      number: page,
+    };
+  }
+
+  getCustomerById(id: string): CustomerDetail {
+    const cust = this.customers.find((c) => c.id === id);
+    if (!cust) {
+      throw new Error(`Customer not found: ${id}`);
+    }
+
+    const customerOrders = this.orders
+      .filter((o) => o.customerName.toLowerCase() === cust.name.toLowerCase())
+      .map((o) => ({
+        id: o.id,
+        orderNumber: o.orderNumber,
+        totalAmount: o.totalAmount,
+        status: o.status,
+        createdAt: o.createdAt,
+      }));
+
+    return {
+      ...cust,
+      recentOrders: customerOrders,
+    };
+  }
+
+  // --- Settings Management ---
+
+  getStoreProfile(): StoreProfile {
+    return { ...this.storeProfile };
+  }
+
+  updateStoreProfile(updates: Partial<StoreProfile>): StoreProfile {
+    this.storeProfile = {
+      ...this.storeProfile,
+      ...updates,
+    };
+    return { ...this.storeProfile };
+  }
+
+  getApiKeys(): ApiKey[] {
+    return this.apiKeys.map(({ secretFull, ...rest }) => rest);
+  }
+
+  revealApiKeySecret(id: string): ApiKeySecretResponse {
+    const key = this.apiKeys.find((k) => k.id === id);
+    if (!key) {
+      throw new Error(`API key not found: ${id}`);
+    }
+    return { id: key.id, secret: key.secretFull };
+  }
+
+  createApiKey(name: string): ApiKey {
+    const randomHex = Math.random().toString(16).substring(2, 10) + Math.random().toString(16).substring(2, 10);
+    const suffix = randomHex.slice(-4);
+    const secretFull = `ma_live_sk_${randomHex}`;
+    const newKey = {
+      id: `key-${Date.now().toString().slice(-4)}`,
+      name,
+      prefix: 'ma_live_',
+      secretMasked: `ma_live_••••••••••••${suffix}`,
+      secretFull,
+      createdAt: new Date().toISOString(),
+    };
+    this.apiKeys.push(newKey);
+    const { secretFull: _, ...safeKey } = newKey;
+    return safeKey;
+  }
+
+  revokeApiKey(id: string): void {
+    const idx = this.apiKeys.findIndex((k) => k.id === id);
+    if (idx !== -1) {
+      this.apiKeys.splice(idx, 1);
+    }
+  }
+
+  getWebhooks(): WebhookConfig[] {
+    return [...this.webhooks];
+  }
+
+  createWebhook(payload: { url: string; events: string[] }): WebhookConfig {
+    const newHook: WebhookConfig = {
+      id: `wh-${Date.now().toString().slice(-4)}`,
+      url: payload.url,
+      events: payload.events,
+      active: true,
+      createdAt: new Date().toISOString(),
+    };
+    this.webhooks.push(newHook);
+    return newHook;
+  }
+
+  toggleWebhookActive(id: string, active: boolean): WebhookConfig {
+    const hook = this.webhooks.find((w) => w.id === id);
+    if (!hook) {
+      throw new Error(`Webhook not found: ${id}`);
+    }
+    hook.active = active;
+    return { ...hook };
+  }
+
+  deleteWebhook(id: string): void {
+    const idx = this.webhooks.findIndex((w) => w.id === id);
+    if (idx !== -1) {
+      this.webhooks.splice(idx, 1);
+    }
+  }
+
   // --- Products & Variants ---
 
   getProducts(params: {
@@ -135,33 +369,24 @@ export class MockDbService {
     const page = params.page ?? 0;
     const size = params.size ?? 10;
     const search = params.search?.trim().toLowerCase();
-    const category = params.category?.trim();
+    const category = params.category;
 
     let filtered = [...this.products];
 
     if (category && category !== 'ALL') {
-      filtered = filtered.filter(
-        (p) => p.category.toLowerCase() === category.toLowerCase()
-      );
+      filtered = filtered.filter((p) => p.category === category);
     }
 
     if (search) {
-      filtered = filtered.filter(
-        (p) =>
-          p.title.toLowerCase().includes(search) ||
-          p.description.toLowerCase().includes(search) ||
-          p.variants.some((v) => v.sku.toLowerCase().includes(search))
+      filtered = filtered.filter((p) =>
+        p.title.toLowerCase().includes(search)
       );
     }
 
-    filtered.sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
-
     const totalElements = filtered.length;
-    const totalPages = Math.ceil(totalElements / size) || 1;
-    const startIndex = page * size;
-    const content = filtered.slice(startIndex, startIndex + size);
+    const totalPages = Math.ceil(totalElements / size) || 0;
+    const start = page * size;
+    const content = filtered.slice(start, start + size);
 
     return {
       content,
@@ -176,20 +401,13 @@ export class MockDbService {
     return this.products.find((p) => p.id === id);
   }
 
-  createProduct(data: Omit<Product, 'id' | 'createdAt' | 'updatedAt'>): Product {
-    const newId = `prod-${Date.now().toString().slice(-4)}`;
+  createProduct(
+    productData: Omit<Product, 'id' | 'createdAt' | 'updatedAt'>
+  ): Product {
     const now = new Date().toISOString();
-
-    const variants: ProductVariant[] = (data.variants || []).map((v, i) => ({
-      ...v,
-      id: v.id || `var-${newId}-${i + 1}`,
-      productId: newId,
-    }));
-
     const newProduct: Product = {
-      ...data,
-      id: newId,
-      variants,
+      ...productData,
+      id: `prod-${Date.now()}`,
       createdAt: now,
       updatedAt: now,
     };
@@ -204,9 +422,8 @@ export class MockDbService {
       throw new Error(`Product not found: ${id}`);
     }
 
-    const current = this.products[index];
     const updated: Product = {
-      ...current,
+      ...this.products[index],
       ...updates,
       updatedAt: new Date().toISOString(),
     };
@@ -215,21 +432,21 @@ export class MockDbService {
     return updated;
   }
 
-  updateVariantStock(variantId: string, stockQuantity: number): ProductVariant {
-    for (const product of this.products) {
-      const variantIndex = product.variants.findIndex((v) => v.id === variantId);
-      if (variantIndex !== -1) {
-        const updatedVariant: ProductVariant = {
-          ...product.variants[variantIndex],
-          stockQuantity: Math.max(0, Math.floor(stockQuantity)),
+  updateVariantStock(
+    variantId: string,
+    newStock: number
+  ): { product: Product; variant: ProductVariant } {
+    for (const prod of this.products) {
+      const vIndex = prod.variants.findIndex((v) => v.id === variantId);
+      if (vIndex !== -1) {
+        prod.variants[vIndex] = {
+          ...prod.variants[vIndex],
+          stockQuantity: newStock,
         };
-
-        product.variants[variantIndex] = updatedVariant;
-        product.updatedAt = new Date().toISOString();
-        return updatedVariant;
+        prod.updatedAt = new Date().toISOString();
+        return { product: prod, variant: prod.variants[vIndex] };
       }
     }
-
     throw new Error(`Variant not found: ${variantId}`);
   }
 
@@ -298,5 +515,9 @@ export class MockDbService {
     this.orders = JSON.parse(JSON.stringify(INITIAL_MOCK_ORDERS));
     this.couriers = JSON.parse(JSON.stringify(INITIAL_MOCK_COURIERS));
     this.products = JSON.parse(JSON.stringify(INITIAL_MOCK_PRODUCTS));
+    this.customers = JSON.parse(JSON.stringify(INITIAL_MOCK_CUSTOMERS));
+    this.storeProfile = JSON.parse(JSON.stringify(INITIAL_MOCK_STORE_PROFILE));
+    this.apiKeys = JSON.parse(JSON.stringify(INITIAL_MOCK_API_KEYS));
+    this.webhooks = JSON.parse(JSON.stringify(INITIAL_MOCK_WEBHOOKS));
   }
 }
