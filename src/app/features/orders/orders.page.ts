@@ -7,7 +7,6 @@ import {
 } from '@angular/core';
 import { CommonModule, CurrencyPipe, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import {
   injectQuery,
   injectQueryClient,
@@ -18,6 +17,8 @@ import { OrdersApi } from '../../api/orders.api';
 import { DataTableComponent } from '../../shared/data-table/data-table.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { OrderActionsComponent } from './order-actions.component';
+import { CopyButtonComponent } from '../../shared/copy-button/copy-button.component';
+import { ToastService } from '../../shared/toast/toast.service';
 
 interface StatusTab {
   key: OrderStatus | 'ALL';
@@ -30,12 +31,12 @@ interface StatusTab {
   imports: [
     CommonModule,
     FormsModule,
-    RouterLink,
     CurrencyPipe,
     DatePipe,
     DataTableComponent,
     StatusBadgeComponent,
     OrderActionsComponent,
+    CopyButtonComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -63,14 +64,14 @@ interface StatusTab {
         </div>
       </div>
 
-      <!-- Status Filter Tabs -->
+      <!-- Status Filter Tabs with Dynamic Count Badges -->
       <div class="border-b border-neutral-200">
         <nav class="flex space-x-2 overflow-x-auto pb-px" aria-label="Order Status Tabs">
           @for (tab of statusTabs; track tab.key) {
             <button
               type="button"
               (click)="onStatusTabSelected(tab.key)"
-              class="whitespace-nowrap px-3.5 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer"
+              class="whitespace-nowrap px-3.5 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer inline-flex items-center gap-2"
               [class.border-neutral-900]="selectedStatus() === tab.key"
               [class.text-neutral-900]="selectedStatus() === tab.key"
               [class.border-transparent]="selectedStatus() !== tab.key"
@@ -78,7 +79,19 @@ interface StatusTab {
               [class.hover:text-neutral-700]="selectedStatus() !== tab.key"
               [class.hover:border-neutral-300]="selectedStatus() !== tab.key"
             >
-              {{ tab.label }}
+              <span>{{ tab.label }}</span>
+              <span
+                class="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-semibold"
+                [class.bg-neutral-900]="selectedStatus() === tab.key"
+                [class.text-white]="selectedStatus() === tab.key"
+                [class.bg-neutral-100]="selectedStatus() !== tab.key"
+                [class.text-neutral-600]="selectedStatus() !== tab.key"
+                [class.ring-1]="tab.key === 'PROCESSING' || tab.key === 'READY_FOR_PICKUP'"
+                [class.ring-amber-400]="tab.key === 'PROCESSING' && (statusCounts()[tab.key] || 0) > 0"
+                [class.ring-indigo-400]="tab.key === 'READY_FOR_PICKUP' && (statusCounts()[tab.key] || 0) > 0"
+              >
+                {{ statusCounts()[tab.key] || 0 }}
+              </span>
             </button>
           }
         </nav>
@@ -109,17 +122,22 @@ interface StatusTab {
             <!-- Drawer Header -->
             <div class="px-6 py-5 border-b border-neutral-200 flex items-center justify-between bg-neutral-50/50">
               <div>
-                <div class="flex items-center gap-2.5">
-                  <h2 id="drawer-title" class="text-lg font-bold text-neutral-900 font-mono">{{ order.orderNumber }}</h2>
+                <div class="flex items-center gap-2">
+                  <h2 id="drawer-title" class="text-base font-bold text-neutral-900 flex items-center gap-1.5">
+                    <span>Order {{ order.orderNumber }}</span>
+                    <app-copy-button [text]="order.orderNumber" label="Order #" />
+                  </h2>
                   <app-status-badge [status]="order.status" size="sm" />
                 </div>
-                <p class="text-xs text-neutral-500 mt-1">Placed on {{ order.createdAt | date:'medium' }}</p>
+                <p class="text-xs text-neutral-500 mt-1">
+                  Placed on {{ order.createdAt | date: 'medium' }}
+                </p>
               </div>
 
               <button
                 type="button"
                 (click)="closeDrawer()"
-                class="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 transition-colors cursor-pointer"
+                class="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-600 hover:bg-neutral-100 transition-colors cursor-pointer"
                 aria-label="Close drawer"
               >
                 <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -129,103 +147,88 @@ interface StatusTab {
             </div>
 
             <!-- Drawer Body -->
-            <div class="p-6 space-y-6 flex-1 overflow-y-auto">
-              <!-- Actions Section -->
-              <div class="p-4 rounded-xl bg-neutral-50 border border-neutral-200">
-                <div class="text-xs font-semibold text-neutral-600 uppercase tracking-wider mb-2.5">
-                  Order Actions
-                </div>
+            <div class="flex-1 overflow-y-auto p-6 space-y-6">
+              <!-- Actions Card (Status Progression) -->
+              <div class="p-4 bg-neutral-50 rounded-xl border border-neutral-200 space-y-2">
+                <span class="text-xs font-semibold text-neutral-600 uppercase tracking-wider block">
+                  Fulfillment Actions
+                </span>
                 <app-order-actions
                   [order]="order"
                   (statusChanged)="onOrderStatusUpdated($event)"
                 />
               </div>
 
-              <!-- Customer & Delivery Information -->
-              <div class="space-y-3">
-                <h3 class="text-xs font-semibold text-neutral-500 uppercase tracking-wider">Customer & Delivery</h3>
-                <div class="grid grid-cols-2 gap-4 text-sm bg-white p-4 rounded-xl border border-neutral-200">
-                  <div>
-                    <span class="text-xs text-neutral-400 block">Customer Name</span>
-                    <span class="font-medium text-neutral-900">{{ order.customerName }}</span>
-                  </div>
-                  <div>
-                    <span class="text-xs text-neutral-400 block">Phone Number</span>
-                    <span class="font-medium text-neutral-900">{{ order.customerPhone }}</span>
-                  </div>
-                  <div class="col-span-2">
-                    <span class="text-xs text-neutral-400 block">Delivery Address</span>
-                    <span class="font-medium text-neutral-800">{{ order.deliveryAddress }}</span>
-                  </div>
-                  @if (order.courierId) {
-                    <div class="col-span-2 pt-2 border-t border-neutral-100 flex items-center justify-between">
-                      <div>
-                        <span class="text-xs text-neutral-400 block">Assigned Courier</span>
-                        <span class="font-mono text-xs font-semibold text-neutral-800">{{ order.courierId }}</span>
-                      </div>
-                      <a
-                        [routerLink]="['/dispatch']"
-                        [queryParams]="{ orderId: order.id }"
-                        class="text-xs text-blue-600 hover:text-blue-800 font-medium inline-flex items-center gap-1"
-                      >
-                        Track on Map &rarr;
-                      </a>
-                    </div>
-                  }
+              <!-- Customer & Delivery Info -->
+              <div class="grid grid-cols-2 gap-4">
+                <div class="p-4 border border-neutral-200 rounded-xl space-y-1">
+                  <span class="text-xs font-semibold text-neutral-500 uppercase tracking-wider block">Customer</span>
+                  <p class="text-sm font-semibold text-neutral-900">{{ order.customerName }}</p>
+                  <p class="text-xs text-neutral-600 font-mono">{{ order.customerPhone }}</p>
                 </div>
+                <div class="p-4 border border-neutral-200 rounded-xl space-y-1">
+                  <span class="text-xs font-semibold text-neutral-500 uppercase tracking-wider block">Assigned Courier</span>
+                  <p class="text-sm font-semibold text-neutral-900">
+                    {{ order.courierId ? 'Courier Assigned' : 'Unassigned' }}
+                  </p>
+                  <p class="text-xs text-neutral-600 font-mono">
+                    {{ order.courierId ? 'ID: ' + order.courierId : 'Ready for assignment' }}
+                  </p>
+                </div>
+              </div>
+
+              <!-- Shipping Address -->
+              <div class="p-4 border border-neutral-200 rounded-xl space-y-1">
+                <span class="text-xs font-semibold text-neutral-500 uppercase tracking-wider block">Shipping Address</span>
+                <p class="text-xs text-neutral-800 leading-relaxed">{{ order.deliveryAddress }}</p>
               </div>
 
               <!-- Order Items Breakdown -->
               <div class="space-y-3">
-                <h3 class="text-xs font-semibold text-neutral-500 uppercase tracking-wider">Ordered Items</h3>
-                <div class="border border-neutral-200 rounded-xl overflow-hidden bg-white divide-y divide-neutral-100">
+                <h3 class="text-xs font-semibold text-neutral-900 uppercase tracking-wider">
+                  Order Items ({{ order.items.length }})
+                </h3>
+                <div class="border border-neutral-200 rounded-xl divide-y divide-neutral-100 overflow-hidden">
                   @for (item of order.items; track item.id) {
-                    <div class="p-3.5 flex items-center justify-between text-sm">
-                      <div>
-                        <div class="font-medium text-neutral-900">{{ item.productTitle }}</div>
-                        <div class="text-xs text-neutral-500 flex items-center gap-2 mt-0.5">
-                          <span>Color: {{ item.colorName }}</span>
-                          <span>&bull;</span>
-                          <span>Size: {{ item.size }}</span>
-                          <span>&bull;</span>
-                          <span>Qty: {{ item.quantity }}</span>
+                    <div class="p-3.5 flex items-center justify-between text-xs hover:bg-neutral-50/50 transition-colors">
+                      <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-lg bg-neutral-100 border border-neutral-200 flex items-center justify-center font-bold text-neutral-600 text-[10px]">
+                          {{ item.quantity }}x
+                        </div>
+                        <div>
+                          <p class="font-semibold text-neutral-900">{{ item.productTitle }}</p>
+                          <p class="text-neutral-500 text-[11px]">
+                            {{ item.colorName }} &bull; Size {{ item.size }}
+                          </p>
                         </div>
                       </div>
-                      <div class="font-mono font-medium text-neutral-900">
-                        {{ item.unitPrice * item.quantity | currency:'USD' }}
+                      <div class="text-right font-mono font-medium text-neutral-900">
+                        {{ (item.unitPrice * item.quantity) | currency }}
                       </div>
                     </div>
                   }
                 </div>
               </div>
 
-              <!-- Financial Summary -->
-              <div class="p-4 bg-neutral-50 rounded-xl border border-neutral-200 space-y-2 text-sm">
-                <div class="flex items-center justify-between text-neutral-600">
-                  <span>Subtotal</span>
-                  <span class="font-mono">{{ order.totalAmount | currency:'USD' }}</span>
+              <!-- Payment Summary -->
+              <div class="p-4 bg-neutral-50 border border-neutral-200 rounded-xl space-y-2 text-xs">
+                <div class="flex justify-between text-neutral-600">
+                  <span>Checkout Protocol</span>
+                  <span class="font-medium text-neutral-900">Standard Direct Payment</span>
                 </div>
-                <div class="flex items-center justify-between text-neutral-600">
-                  <span>Delivery Fee</span>
-                  <span class="font-mono text-emerald-600">Free</span>
+                <div class="flex justify-between text-neutral-600">
+                  <span>Items Subtotal</span>
+                  <span class="font-mono">{{ order.totalAmount | currency }}</span>
                 </div>
-                <div class="pt-2 border-t border-neutral-200 flex items-center justify-between font-bold text-neutral-900 text-base">
+                <div class="flex justify-between text-neutral-600">
+                  <span>Shipping Fee</span>
+                  <span class="font-mono text-emerald-600">FREE</span>
+                </div>
+                <div class="pt-2 border-t border-neutral-200 flex justify-between font-bold text-sm text-neutral-900">
                   <span>Total Amount</span>
-                  <span class="font-mono">{{ order.totalAmount | currency:'USD' }}</span>
+                  <span class="font-mono">{{ order.totalAmount | currency }}</span>
                 </div>
               </div>
-            </div>
-
-            <!-- Drawer Footer -->
-            <div class="px-6 py-4 border-t border-neutral-200 bg-neutral-50 flex items-center justify-between">
-              <span class="text-xs text-neutral-400">ID: {{ order.id }}</span>
-              <button
-                type="button"
-                (click)="closeDrawer()"
-                class="px-4 py-2 text-xs font-medium text-neutral-700 hover:bg-neutral-200 rounded-lg transition-colors cursor-pointer"
-              >
-                Close
-              </button>
             </div>
           </div>
         </div>
@@ -236,6 +239,7 @@ interface StatusTab {
 export class OrdersPage {
   private readonly api = inject(OrdersApi);
   private readonly qc = injectQueryClient();
+  private readonly toast = inject(ToastService);
 
   protected readonly selectedStatus = signal<OrderStatus | 'ALL'>('ALL');
   protected readonly selectedOrder = signal<Order | null>(null);
@@ -245,10 +249,28 @@ export class OrdersPage {
     { key: 'PAYMENT_PENDING', label: 'Payment Pending' },
     { key: 'PAID', label: 'Paid' },
     { key: 'PROCESSING', label: 'Processing' },
+    { key: 'READY_FOR_PICKUP', label: 'Ready for Pickup' },
     { key: 'DISPATCHED', label: 'Dispatched' },
+    { key: 'OUT_FOR_DELIVERY', label: 'Out for Delivery' },
     { key: 'DELIVERED', label: 'Delivered' },
     { key: 'CANCELLED', label: 'Cancelled' },
+    { key: 'REFUNDED', label: 'Refunded' },
   ];
+
+  // Global query to compute real-time counts across all 9 statuses
+  protected readonly allOrdersQuery = injectQuery(() => ({
+    queryKey: ['orders-all-counts'],
+    queryFn: () => this.api.list({ status: 'ALL', size: 100 }),
+  }));
+
+  protected readonly statusCounts = computed<Record<string, number>>(() => {
+    const list = this.allOrdersQuery.data()?.content ?? [];
+    const counts: Record<string, number> = { ALL: list.length };
+    for (const ord of list) {
+      counts[ord.status] = (counts[ord.status] || 0) + 1;
+    }
+    return counts;
+  });
 
   // TanStack Query to fetch orders reactive to selectedStatus
   protected readonly ordersQuery = injectQuery(() => ({
@@ -335,9 +357,12 @@ export class OrdersPage {
         status: event.status,
       });
     }
+    this.qc.invalidateQueries({ queryKey: ['orders-all-counts'] });
   }
 
   refresh(): void {
     this.qc.invalidateQueries({ queryKey: ['orders'] });
+    this.qc.invalidateQueries({ queryKey: ['orders-all-counts'] });
+    this.toast.info('Orders pipeline refreshed.');
   }
 }

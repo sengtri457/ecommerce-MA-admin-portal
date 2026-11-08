@@ -75,7 +75,7 @@ describe('OrdersPage', () => {
     expect(el.querySelector('h1').textContent).toContain('Orders');
 
     const tabs = el.querySelectorAll('nav button');
-    expect(tabs.length).toBe(7); // ALL + 6 statuses
+    expect(tabs.length).toBe(10); // ALL + 9 statuses
   });
 
   it('calls api.list on initialization', () => {

@@ -67,6 +67,30 @@ describe('StatusBadgeComponent', () => {
     expect(badge?.className).toContain('text-amber-700');
   });
 
+  it('applies indigo styling for READY_FOR_PICKUP and PROCESSING', () => {
+    host.status.set('READY_FOR_PICKUP');
+    fixture.detectChanges();
+
+    const badge = fixture.nativeElement.querySelector('[role="status"]');
+    expect(badge?.className).toContain('text-indigo-700');
+  });
+
+  it('applies purple styling for OUT_FOR_DELIVERY', () => {
+    host.status.set('OUT_FOR_DELIVERY');
+    fixture.detectChanges();
+
+    const badge = fixture.nativeElement.querySelector('[role="status"]');
+    expect(badge?.className).toContain('text-purple-700');
+  });
+
+  it('applies neutral styling for REFUNDED', () => {
+    host.status.set('REFUNDED');
+    fixture.detectChanges();
+
+    const badge = fixture.nativeElement.querySelector('[role="status"]');
+    expect(badge?.className).toContain('text-neutral-700');
+  });
+
   it('switches size classes when size input changes', () => {
     host.size.set('sm');
     fixture.detectChanges();

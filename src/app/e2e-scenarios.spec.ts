@@ -57,13 +57,21 @@ describe('End-to-End System Integration Scenarios', () => {
       expect(dispatchedOrder.status).toBe('DISPATCHED');
       expect(dispatchedOrder.courierId).toBe(chosenCourier.id);
 
+      // 6b. Out for delivery
+      const outForDeliveryOrder = mockDb.transitionOrder(targetOrder.id, 'OUT_FOR_DELIVERY');
+      expect(outForDeliveryOrder.status).toBe('OUT_FOR_DELIVERY');
+
       // 7. Complete delivery -> DELIVERED
       const deliveredOrder = mockDb.transitionOrder(targetOrder.id, 'DELIVERED');
       expect(deliveredOrder.status).toBe('DELIVERED');
 
-      // 8. Terminal state has no forward transitions
-      const terminalTransitions = ORDER_TRANSITIONS[deliveredOrder.status];
-      expect(terminalTransitions).toEqual([]);
+      // 8. Process refund -> REFUNDED terminal state
+      const refundTransitions = ORDER_TRANSITIONS[deliveredOrder.status];
+      expect(refundTransitions.some((t) => t.to === 'REFUNDED')).toBe(true);
+
+      const refundedOrder = mockDb.transitionOrder(targetOrder.id, 'REFUNDED');
+      expect(refundedOrder.status).toBe('REFUNDED');
+      expect(ORDER_TRANSITIONS[refundedOrder.status]).toEqual([]);
     });
 
     it('handles destructive order cancellation pathway with confirmation', () => {

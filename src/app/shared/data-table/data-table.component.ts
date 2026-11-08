@@ -139,6 +139,15 @@ const features = tableFeatures(stockFeatures);
                   </svg>
                   <p class="font-medium text-sm text-neutral-700">{{ emptyMessage() }}</p>
                   <p class="text-xs text-neutral-400 mt-1">Try adjusting your filters or search keywords.</p>
+                  @if (globalFilter()) {
+                    <button
+                      type="button"
+                      (click)="globalFilter.set('')"
+                      class="mt-3.5 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-neutral-700 bg-neutral-100 hover:bg-neutral-200 border border-neutral-200 rounded-lg cursor-pointer transition-colors"
+                    >
+                      Clear Search Filter
+                    </button>
+                  }
                 </td>
               </tr>
             } @else {

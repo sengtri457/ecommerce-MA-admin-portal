@@ -157,6 +157,73 @@ export const mockInterceptor: HttpInterceptorFn = (req, next) => {
     return of(new HttpResponse({ status: 200, body: series })).pipe(delay(150));
   }
 
+  // --- TAXONOMY ---
+  if (method === 'GET' && path === '/admin/taxonomy/tree') {
+    const tree = mockDb.getTaxonomyTree();
+    return of(new HttpResponse({ status: 200, body: tree })).pipe(delay(150));
+  }
+
+  if (method === 'POST' && path === '/admin/taxonomy/categories') {
+    const body = req.body as { deptId: string; name: string };
+    const created = mockDb.createCategory(body.deptId, body.name);
+    return of(new HttpResponse({ status: 201, body: created })).pipe(delay(150));
+  }
+
+  if (method === 'POST' && path === '/admin/taxonomy/subcategories') {
+    const body = req.body as { catId: string; name: string };
+    const created = mockDb.createSubcategory(body.catId, body.name);
+    return of(new HttpResponse({ status: 201, body: created })).pipe(delay(150));
+  }
+
+  // --- PROMOTIONS ---
+  if (method === 'GET' && path === '/admin/promotions') {
+    const list = mockDb.getPromotions();
+    return of(new HttpResponse({ status: 200, body: list })).pipe(delay(150));
+  }
+
+  if (method === 'POST' && path === '/admin/promotions') {
+    const body = req.body as any;
+    const created = mockDb.createPromotion(body);
+    return of(new HttpResponse({ status: 201, body: created })).pipe(delay(150));
+  }
+
+  const promoToggleMatch = path.match(/^\/admin\/promotions\/([^/]+)\/toggle$/);
+  if (method === 'PATCH' && promoToggleMatch) {
+    const promoId = promoToggleMatch[1];
+    try {
+      const updated = mockDb.togglePromotion(promoId);
+      return of(new HttpResponse({ status: 200, body: updated })).pipe(delay(150));
+    } catch (e: any) {
+      return of(new HttpResponse({ status: 404, body: { message: e.message } })).pipe(delay(150));
+    }
+  }
+
+  const promoDeleteMatch = path.match(/^\/admin\/promotions\/([^/]+)$/);
+  if (method === 'DELETE' && promoDeleteMatch) {
+    const promoId = promoDeleteMatch[1];
+    mockDb.deletePromotion(promoId);
+    return of(new HttpResponse({ status: 204 })).pipe(delay(150));
+  }
+
+  // --- REVIEWS ---
+  if (method === 'GET' && path === '/admin/reviews') {
+    const status = req.params.get('status') || undefined;
+    const list = mockDb.getReviews(status);
+    return of(new HttpResponse({ status: 200, body: list })).pipe(delay(150));
+  }
+
+  const reviewStatusMatch = path.match(/^\/admin\/reviews\/([^/]+)\/status$/);
+  if (method === 'PATCH' && reviewStatusMatch) {
+    const reviewId = reviewStatusMatch[1];
+    const body = req.body as { status: any };
+    try {
+      const updated = mockDb.moderateReview(reviewId, body.status);
+      return of(new HttpResponse({ status: 200, body: updated })).pipe(delay(150));
+    } catch (e: any) {
+      return of(new HttpResponse({ status: 404, body: { message: e.message } })).pipe(delay(150));
+    }
+  }
+
   // --- COURIERS ---
 
   // 13. PATCH /admin/couriers/:id/shift

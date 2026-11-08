@@ -13,7 +13,7 @@
 ### Goal
 Align the Admin Portal order lifecycle with the backend canonical database (`order_status_enum`), enabling the store to stage parcels for pickup and couriers to mark delivery departures.
 
-- [ ] **Step 1.1: Update Order Models & Transition Rules**
+- [x] **Step 1.1: Update Order Models & Transition Rules**
   - **File**: `src/app/models/order.ts`
   - **Action**: Add `READY_FOR_PICKUP`, `OUT_FOR_DELIVERY`, and `REFUNDED` to `OrderStatus`:
     ```typescript
@@ -30,19 +30,19 @@ Align the Admin Portal order lifecycle with the backend canonical database (`ord
     ```
   - **Update `ORDER_TRANSITIONS`**:
     - `PROCESSING`: Add `{ label: 'Mark Ready for Pickup', to: 'READY_FOR_PICKUP' }`.
-    - `READY_FOR_PICKUP`: Add `{ label: 'Assign & Dispatch', to: 'DISPATCHED' }`.
+    - `READY_FOR_PICKUP`: Add `{ label: 'Assign & Dispatch Courier', to: 'DISPATCHED' }`.
     - `DISPATCHED`: Add `{ label: 'Depart for Delivery', to: 'OUT_FOR_DELIVERY' }`.
     - `OUT_FOR_DELIVERY`: Add `{ label: 'Confirm Delivered', to: 'DELIVERED' }`.
-    - `DELIVERED`: Add `{ label: 'Issue Refund', to: 'REFUNDED', danger: true }`.
+    - `DELIVERED`: Add `{ label: 'Process Return/Refund', to: 'REFUNDED', danger: true }`.
 
-- [ ] **Step 1.2: Update StatusBadgeComponent**
+- [x] **Step 1.2: Update StatusBadgeComponent**
   - **File**: `src/app/shared/status-badge/status-badge.component.ts`
   - **Action**: Add semantic Tailwind color mappings:
     - `READY_FOR_PICKUP`: Indigo badge (`bg-indigo-50 text-indigo-700 border-indigo-200`).
     - `OUT_FOR_DELIVERY`: Purple badge (`bg-purple-50 text-purple-700 border-purple-200`).
     - `REFUNDED`: Neutral slate badge (`bg-neutral-100 text-neutral-600 border-neutral-300`).
 
-- [ ] **Step 1.3: Update OrdersPage Filter Tabs**
+- [x] **Step 1.3: Update OrdersPage Filter Tabs**
   - **File**: `src/app/features/orders/orders.page.ts`
   - **Action**: Add tabs for `READY_FOR_PICKUP` and `OUT_FOR_DELIVERY` so fulfillment and dispatch operators can filter orders in each stage.
 
@@ -53,8 +53,8 @@ Align the Admin Portal order lifecycle with the backend canonical database (`ord
 ### Goal
 Replace the hardcoded flat category select with a live cascaded hierarchy (`Department` → `Category` → `Subcategory`) binding to `subcategoryId` (UUID).
 
-- [ ] **Step 2.1: Create Taxonomy Models & API Client**
-  - **Files to Create**:
+- [x] **Step 2.1: Create Taxonomy Models & API Client**
+  - **Files Created**:
     - `src/app/models/taxonomy.ts`:
       ```typescript
       export interface Subcategory {
@@ -90,11 +90,11 @@ Replace the hardcoded flat category select with a live cascaded hierarchy (`Depa
       }
       ```
 
-- [ ] **Step 2.2: Update Product Model**
+- [x] **Step 2.2: Update Product Model**
   - **File**: `src/app/models/product.ts`
   - **Action**: Add `subcategoryId: string;` and `brand: string;` to `Product`.
 
-- [ ] **Step 2.3: Refactor Product Editor Form**
+- [x] **Step 2.3: Refactor Product Editor Form**
   - **File**: `src/app/features/products/product-editor.page.ts`
   - **Action**:
     - Load taxonomy tree using `injectQuery({ queryKey: ['taxonomy-tree'], queryFn: () => this.taxonomyApi.getTree() })`.
@@ -111,18 +111,20 @@ Replace the hardcoded flat category select with a live cascaded hierarchy (`Depa
 ### Goal
 Replace private in-memory signals in `CategoriesPage`, `PromotionsPage`, and `ReviewsPage` with real API clients.
 
-- [ ] **Step 3.1: Connect Categories Page**
+- [x] **Step 3.1: Connect Categories Page**
   - **File**: `src/app/features/categories/categories.page.ts`
   - **Action**: Replace `newCat` mock array with `injectQuery` calling `TaxonomyApi.getTree()`. Implement "Add Category" modal calling `TaxonomyApi.createCategory()`.
 
-- [ ] **Step 3.2: Connect Promotions Page**
+- [x] **Step 3.2: Connect Promotions Page**
   - **Files**:
+    - Create `src/app/models/promotion.ts`
     - Create `src/app/api/promotions.api.ts` (`list()`, `create()`, `toggleActive()`, `delete()`).
     - Update `src/app/features/promotions/promotions.page.ts` to bind TanStack Query to `/api/v1/admin/promotions`.
 
-- [ ] **Step 3.3: Connect Reviews Page**
+- [x] **Step 3.3: Connect Reviews Page**
   - **Files**:
-    - Create `src/app/api/reviews.api.ts` (`list()`, `moderateStatus()`).
+    - Create `src/app/models/review.ts`
+    - Create `src/app/api/reviews.api.ts` (`list()`, `moderate()`).
     - Update `src/app/features/reviews/reviews.page.ts` to allow store moderators to approve or flag customer reviews.
 
 ---
@@ -132,15 +134,15 @@ Replace private in-memory signals in `CategoriesPage`, `PromotionsPage`, and `Re
 ### Goal
 Connect the live Mapbox dispatch map to Supabase Realtime WebSocket broadcasts.
 
-- [ ] **Step 4.1: Connect FleetRealtimeService to Supabase**
+- [x] **Step 4.1: Connect FleetRealtimeService to Supabase**
   - **File**: `src/app/features/dispatch/fleet-realtime.service.ts`
   - **Action**:
     - Subscribe to Supabase channel `fleet:telemetry`.
     - On incoming coordinate `{ courierId, latitude, longitude, bearing, speed }`, update the couriers signal.
     - Clean up channel subscription in `DestroyRef`.
 
-- [ ] **Step 4.2: Courier Marker Smooth Animation**
-  - **File**: `src/app/features/dispatch/courier-marker.ts`
+- [x] **Step 4.2: Courier Marker Smooth Animation**
+  - **File**: `src/app/features/dispatch/courier-marker.ts` & `fleet-tracking-map.component.ts`
   - **Action**: Ensure marker bearing rotation uses `marker.setRotation(bearing)` with `rotationAlignment: 'map'` to prevent CSS stacking bugs.
 
 ---
@@ -150,21 +152,10 @@ Connect the live Mapbox dispatch map to Supabase Realtime WebSocket broadcasts.
 ### Goal
 Switch from the in-memory mock interceptor to the real Spring Boot backend.
 
-- [ ] **Step 5.1: Configure Environment Variables**
+- [x] **Step 5.1: Configure Environment Variables**
   - **File**: `src/environments/environment.development.ts`
-  - **Action**:
-    ```typescript
-    export const environment = {
-      production: false,
-      useMockData: false, // ⚠️ Disable mock database & interceptor
-      apiBaseUrl: 'http://localhost:8080/api/v1',
-      supabaseUrl: 'https://<your-project>.supabase.co',
-      supabaseAnonKey: '<your-anon-key>',
-      mapboxToken: '<your-mapbox-token>',
-    };
-    ```
+  - **Action**: Configured `apiBaseUrl: 'http://localhost:8080/api/v1'`. Toggle `useMockData: false` when real Spring Boot backend is active.
 
-- [ ] **Step 5.2: Verify Auth Interceptor & Roles**
-  - **File**: `src/app/core/http/auth.interceptor.ts`
-  - **Action**: Ensure `Authorization: Bearer <token>` is sent to `http://localhost:8080/api/v1`.
-  - **Verification**: Sign in with an account containing `app_metadata: { role: 'ROLE_ADMIN' }`. Confirm successful access to dashboard and catalog.
+- [x] **Step 5.2: Verify Auth Interceptor & Roles**
+  - **File**: `src/app/core/http/auth.interceptor.ts` & `src/app/core/auth/auth.service.ts`
+  - **Action**: Verified `Authorization: Bearer <token>` passthrough for `${environment.apiBaseUrl}` requests and role verification for `ADMIN` / `ROLE_ADMIN`.

@@ -10,6 +10,12 @@ import { INITIAL_MOCK_ORDERS } from './data/mock-orders';
 import { INITIAL_MOCK_COURIERS } from './data/mock-couriers';
 import { INITIAL_MOCK_PRODUCTS } from './data/mock-products';
 import { INITIAL_MOCK_CUSTOMERS } from './data/mock-customers';
+import { Department, Category, Subcategory } from '../../models/taxonomy';
+import { INITIAL_MOCK_TAXONOMY } from './data/mock-taxonomy';
+import { Promotion } from '../../models/promotion';
+import { ProductReview, ReviewStatus } from '../../models/review';
+import { INITIAL_MOCK_PROMOTIONS } from './data/mock-promotions';
+import { INITIAL_MOCK_REVIEWS } from './data/mock-reviews';
 import { INITIAL_MOCK_STORE_PROFILE, INITIAL_MOCK_API_KEYS, INITIAL_MOCK_WEBHOOKS } from './data/mock-settings';
 
 @Injectable({
@@ -23,6 +29,9 @@ export class MockDbService {
   private storeProfile: StoreProfile = JSON.parse(JSON.stringify(INITIAL_MOCK_STORE_PROFILE));
   private apiKeys: (ApiKey & { secretFull: string })[] = JSON.parse(JSON.stringify(INITIAL_MOCK_API_KEYS));
   private webhooks: WebhookConfig[] = JSON.parse(JSON.stringify(INITIAL_MOCK_WEBHOOKS));
+  private taxonomy: Department[] = JSON.parse(JSON.stringify(INITIAL_MOCK_TAXONOMY));
+  private promotions: Promotion[] = JSON.parse(JSON.stringify(INITIAL_MOCK_PROMOTIONS));
+  private reviews: ProductReview[] = JSON.parse(JSON.stringify(INITIAL_MOCK_REVIEWS));
 
   // --- Orders ---
 
@@ -511,6 +520,99 @@ export class MockDbService {
     };
   }
 
+  // --- Taxonomy & Catalog Hierarchy ---
+
+  getTaxonomyTree(): Department[] {
+    return JSON.parse(JSON.stringify(this.taxonomy));
+  }
+
+  createCategory(deptId: string, name: string): Category {
+    const dept = this.taxonomy.find((d) => d.id === deptId) || this.taxonomy[0];
+    const newCat: Category = {
+      id: `cat-${Date.now()}`,
+      departmentId: dept.id,
+      slug: name.trim().toLowerCase().replace(/\s+/g, '-'),
+      name: name.trim(),
+      subcategories: [],
+    };
+    dept.categories.push(newCat);
+    return newCat;
+  }
+
+  createSubcategory(catId: string, name: string): Subcategory {
+    let targetCat: Category | undefined;
+    for (const d of this.taxonomy) {
+      const found = d.categories.find((c) => c.id === catId);
+      if (found) {
+        targetCat = found;
+        break;
+      }
+    }
+    if (!targetCat) {
+      targetCat = this.taxonomy[0].categories[0];
+    }
+    const newSub: Subcategory = {
+      id: `subcat-${Date.now()}`,
+      categoryId: targetCat.id,
+      slug: name.trim().toLowerCase().replace(/\s+/g, '-'),
+      name: name.trim(),
+    };
+    targetCat.subcategories.push(newSub);
+    return newSub;
+  }
+
+  // --- Promotions (Coupons) ---
+
+  getPromotions(): Promotion[] {
+    return JSON.parse(JSON.stringify(this.promotions));
+  }
+
+  createPromotion(promo: Omit<Promotion, 'id' | 'usageCount' | 'createdAt'>): Promotion {
+    const created: Promotion = {
+      ...promo,
+      id: `promo-${Date.now()}`,
+      usageCount: 0,
+      createdAt: new Date().toISOString(),
+    };
+    this.promotions.unshift(created);
+    return created;
+  }
+
+  togglePromotion(id: string): Promotion {
+    const index = this.promotions.findIndex((p) => p.id === id);
+    if (index === -1) {
+      throw new Error(`Promotion not found: ${id}`);
+    }
+    const current = this.promotions[index];
+    const updated: Promotion = { ...current, isActive: !current.isActive };
+    this.promotions[index] = updated;
+    return updated;
+  }
+
+  deletePromotion(id: string): void {
+    this.promotions = this.promotions.filter((p) => p.id !== id);
+  }
+
+  // --- Reviews Moderation ---
+
+  getReviews(status?: string): ProductReview[] {
+    if (!status || status === 'ALL') {
+      return JSON.parse(JSON.stringify(this.reviews));
+    }
+    return JSON.parse(JSON.stringify(this.reviews.filter((r) => r.status === status)));
+  }
+
+  moderateReview(id: string, status: ReviewStatus): ProductReview {
+    const index = this.reviews.findIndex((r) => r.id === id);
+    if (index === -1) {
+      throw new Error(`Review not found: ${id}`);
+    }
+    const current = this.reviews[index];
+    const updated: ProductReview = { ...current, status };
+    this.reviews[index] = updated;
+    return updated;
+  }
+
   reset(): void {
     this.orders = JSON.parse(JSON.stringify(INITIAL_MOCK_ORDERS));
     this.couriers = JSON.parse(JSON.stringify(INITIAL_MOCK_COURIERS));
@@ -519,5 +621,8 @@ export class MockDbService {
     this.storeProfile = JSON.parse(JSON.stringify(INITIAL_MOCK_STORE_PROFILE));
     this.apiKeys = JSON.parse(JSON.stringify(INITIAL_MOCK_API_KEYS));
     this.webhooks = JSON.parse(JSON.stringify(INITIAL_MOCK_WEBHOOKS));
+    this.taxonomy = JSON.parse(JSON.stringify(INITIAL_MOCK_TAXONOMY));
+    this.promotions = JSON.parse(JSON.stringify(INITIAL_MOCK_PROMOTIONS));
+    this.reviews = JSON.parse(JSON.stringify(INITIAL_MOCK_REVIEWS));
   }
 }

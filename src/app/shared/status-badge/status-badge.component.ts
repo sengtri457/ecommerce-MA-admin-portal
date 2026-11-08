@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
-export type StatusVariant = 'amber' | 'blue' | 'indigo' | 'sky' | 'emerald' | 'red' | 'neutral';
+export type StatusVariant = 'amber' | 'blue' | 'indigo' | 'purple' | 'sky' | 'emerald' | 'red' | 'neutral';
 
 interface StatusTheme {
   container: string;
@@ -19,6 +19,10 @@ const THEME_MAP: Record<StatusVariant, StatusTheme> = {
   indigo: {
     container: 'bg-indigo-50 text-indigo-700 border-indigo-200/80',
     dot: 'bg-indigo-500',
+  },
+  purple: {
+    container: 'bg-purple-50 text-purple-700 border-purple-200/80',
+    dot: 'bg-purple-500',
   },
   sky: {
     container: 'bg-sky-50 text-sky-700 border-sky-200/80',
@@ -71,8 +75,12 @@ export class StatusBadgeComponent {
         return 'blue';
 
       case 'PROCESSING':
+      case 'READY_FOR_PICKUP':
       case 'SHIFT_ACTIVE':
         return 'indigo';
+
+      case 'OUT_FOR_DELIVERY':
+        return 'purple';
 
       case 'DISPATCHED':
       case 'IN_TRANSIT':
@@ -92,6 +100,7 @@ export class StatusBadgeComponent {
       case 'ERROR':
         return 'red';
 
+      case 'REFUNDED':
       default:
         return 'neutral';
     }

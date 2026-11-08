@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, inject, output } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth/auth.service';
+import { CommandPaletteService } from '../shared/command-palette/command-palette.service';
+import { ToastService } from '../shared/toast/toast.service';
 
 @Component({
   selector: 'app-header',
@@ -9,7 +11,7 @@ import { AuthService } from '../core/auth/auth.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="h-20 bg-white border-b border-neutral-200/70 px-4 sm:px-6 lg:px-8 flex items-center justify-between sticky top-0 z-20">
-      <!-- Left side: Mobile Toggle & Search Bar -->
+      <!-- Left side: Mobile Toggle & Global Search Bar (Command Palette Trigger) -->
       <div class="flex items-center gap-2 sm:gap-4 flex-1 min-w-0 mr-2 sm:mr-4">
         <button
           type="button"
@@ -22,22 +24,23 @@ import { AuthService } from '../core/auth/auth.service';
           </svg>
         </button>
 
-        <!-- Global Search Bar (Figma exact proportions: 384px with 56px right clearance) -->
-        <div class="relative w-full max-w-[384px] min-w-0">
+        <!-- Global Search Button (Opens ⌘K Palette) -->
+        <button
+          type="button"
+          (click)="commandPalette.open()"
+          class="relative w-full max-w-[384px] min-w-0 text-left py-2 pl-10 pr-14 text-xs bg-neutral-50/90 hover:bg-neutral-100/80 text-neutral-500 border border-neutral-200/80 rounded-xl shadow-2xs hover:border-neutral-300 transition-all cursor-pointer flex items-center justify-between"
+          aria-label="Open Command Palette"
+        >
           <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-neutral-400">
             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
           </div>
-          <input
-            type="text"
-            placeholder="Search orders, SKU, courier or customers..."
-            class="w-full pl-10 pr-14 py-2 text-xs bg-neutral-50/80 hover:bg-neutral-50 focus:bg-white text-neutral-800 placeholder-neutral-400 border border-neutral-200/80 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#944434]/20 focus:border-[#944434] transition-all"
-          />
+          <span class="truncate">Search orders, SKU, courier or customers...</span>
           <div class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
             <kbd class="px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400 bg-white border border-neutral-200 rounded shadow-2xs">⌘K</kbd>
           </div>
-        </div>
+        </button>
       </div>
 
       <!-- Right side: Realtime status, Hub location, Notification & Actions -->
@@ -59,11 +62,13 @@ import { AuthService } from '../core/auth/auth.service';
           <span class="whitespace-nowrap">Phnom Penh Flagship Hub</span>
         </div>
 
-        <!-- Notification Bell -->
+        <!-- Notification Bell with Active Feedback -->
         <button
           type="button"
+          (click)="onNotificationClick()"
           class="relative p-2 rounded-xl text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 transition-colors cursor-pointer"
           aria-label="View notifications"
+          title="Fulfillment Notifications"
         >
           <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
             <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
@@ -101,8 +106,14 @@ import { AuthService } from '../core/auth/auth.service';
 export class HeaderComponent {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  readonly commandPalette = inject(CommandPaletteService);
+  private readonly toast = inject(ToastService);
 
   readonly toggleSidebar = output<void>();
+
+  onNotificationClick(): void {
+    this.toast.info('All store fulfillment events & courier shifts are currently in sync.');
+  }
 
   async signOut(): Promise<void> {
     await this.auth.signOut();

@@ -5,11 +5,12 @@ import { injectQuery } from '@tanstack/angular-query-experimental';
 import { CustomersApi } from '../../api/customers.api';
 import { Customer, CustomerDetail } from '../../models/customer';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
+import { CopyButtonComponent } from '../../shared/copy-button/copy-button.component';
 
 @Component({
   selector: 'app-customers-page',
   standalone: true,
-  imports: [CommonModule, StatusBadgeComponent],
+  imports: [CommonModule, StatusBadgeComponent, CopyButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="space-y-6">
@@ -184,7 +185,9 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                 <div>
                   <h4 class="text-sm font-bold text-neutral-900">{{ cust.name }}</h4>
                   <p class="text-xs text-neutral-500">{{ cust.email }}</p>
-                  <p class="text-xs font-mono text-neutral-600 mt-0.5">{{ cust.phone }}</p>
+                  <div class="mt-0.5">
+                    <app-copy-button [text]="cust.phone" label="Phone" />
+                  </div>
                 </div>
               </div>
 

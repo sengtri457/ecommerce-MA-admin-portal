@@ -6,6 +6,7 @@ import { injectMutation, injectQuery, injectQueryClient } from '@tanstack/angula
 import { CouriersApi } from '../../api/couriers.api';
 import { Courier, VehicleType } from '../../models/courier';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
+import { ToastService } from '../../shared/toast/toast.service';
 
 @Component({
   selector: 'app-couriers-page',
@@ -340,6 +341,7 @@ export class CouriersPage {
   private readonly couriersApi = inject(CouriersApi);
   private readonly fb = inject(FormBuilder);
   private readonly qc = injectQueryClient();
+  private readonly toast = inject(ToastService);
 
   readonly shiftFilter = signal<'ALL' | 'ON' | 'OFF'>('ALL');
   readonly vehicleFilter = signal<VehicleType | 'ALL'>('ALL');
@@ -404,8 +406,11 @@ export class CouriersPage {
   }
 
   async toggleShift(courier: Courier): Promise<void> {
-    await this.couriersApi.toggleShift(courier.id, !courier.activeShift);
+    const updated = await this.couriersApi.toggleShift(courier.id, !courier.activeShift);
     this.qc.invalidateQueries({ queryKey: ['admin', 'couriers'] });
+    this.toast.success(
+      `Courier ${courier.name} shift is now ${updated.activeShift ? 'ACTIVE' : 'OFF DUTY'}.`
+    );
   }
 
   openOnboardModal(): void {
@@ -428,13 +433,14 @@ export class CouriersPage {
     this.isSubmitting.set(true);
     try {
       const val = this.onboardForm.getRawValue();
-      await this.couriersApi.create({
+      const created = await this.couriersApi.create({
         name: val.name!,
         phone: val.phone!,
         vehicleType: val.vehicleType!,
         plateNumber: val.plateNumber!,
       });
       this.qc.invalidateQueries({ queryKey: ['admin', 'couriers'] });
+      this.toast.success(`Courier ${created.name} onboarded successfully.`);
       this.closeOnboardModal();
     } finally {
       this.isSubmitting.set(false);

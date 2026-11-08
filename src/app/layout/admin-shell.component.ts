@@ -2,11 +2,19 @@ import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { AdminSidebarComponent } from './admin-sidebar.component';
 import { HeaderComponent } from './header.component';
+import { ToastContainerComponent } from '../shared/toast/toast-container.component';
+import { CommandPaletteComponent } from '../shared/command-palette/command-palette.component';
 
 @Component({
   selector: 'app-admin-shell',
   standalone: true,
-  imports: [RouterOutlet, AdminSidebarComponent, HeaderComponent],
+  imports: [
+    RouterOutlet,
+    AdminSidebarComponent,
+    HeaderComponent,
+    ToastContainerComponent,
+    CommandPaletteComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="min-h-screen bg-[#F8F9FA] text-neutral-900 relative">
@@ -38,6 +46,12 @@ import { HeaderComponent } from './header.component';
           <router-outlet />
         </main>
       </div>
+
+      <!-- Global Command Palette (⌘K) -->
+      <app-command-palette />
+
+      <!-- Global Toast Notifications Stack -->
+      <app-toast-container />
     </div>
   `,
 })

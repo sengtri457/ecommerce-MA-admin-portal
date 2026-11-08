@@ -4,7 +4,9 @@ import { provideTanStackQuery, QueryClient } from '@tanstack/angular-query-exper
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ProductEditorPage } from './product-editor.page';
 import { CatalogApi } from '../../api/catalog.api';
+import { TaxonomyApi } from '../../api/taxonomy.api';
 import { Product } from '../../models/product';
+import { Department } from '../../models/taxonomy';
 
 describe('ProductEditorPage', () => {
   let fixture: ComponentFixture<ProductEditorPage>;
@@ -14,6 +16,28 @@ describe('ProductEditorPage', () => {
     create: ReturnType<typeof vi.fn>;
     update: ReturnType<typeof vi.fn>;
   };
+  let mockTaxonomyApi: {
+    getTree: ReturnType<typeof vi.fn>;
+  };
+
+  const mockTaxonomyTree: Department[] = [
+    {
+      id: 'dept-1',
+      slug: 'women',
+      name: 'Women',
+      categories: [
+        {
+          id: 'cat-101',
+          departmentId: 'dept-1',
+          slug: 'clothing',
+          name: 'Clothing',
+          subcategories: [
+            { id: 'subcat-1001', categoryId: 'cat-101', slug: 'tops', name: 'Tops & Tees' },
+          ],
+        },
+      ],
+    },
+  ];
 
   const mockProduct: Product = {
     id: 'prod-001',
@@ -21,6 +45,7 @@ describe('ProductEditorPage', () => {
     description: 'Heavyweight organic cotton.',
     basePrice: 18.0,
     category: 'Tops',
+    subcategoryId: 'subcat-1001',
     images: ['https://example.com/tee.jpg'],
     variants: [
       {
@@ -44,12 +69,17 @@ describe('ProductEditorPage', () => {
       update: vi.fn().mockResolvedValue(mockProduct),
     };
 
+    mockTaxonomyApi = {
+      getTree: vi.fn().mockResolvedValue(mockTaxonomyTree),
+    };
+
     TestBed.configureTestingModule({
       imports: [ProductEditorPage],
       providers: [
         provideRouter([{ path: 'products', component: class {} as any }]),
         provideTanStackQuery(new QueryClient()),
         { provide: CatalogApi, useValue: mockApi },
+        { provide: TaxonomyApi, useValue: mockTaxonomyApi },
       ],
     });
 
@@ -103,8 +133,25 @@ describe('ProductEditorPage', () => {
       expect.objectContaining({
         title: 'Minimalist Relaxed Fit Linen Shirt',
         basePrice: 32.0,
-        category: 'Tops',
       })
     );
+  });
+
+  it('handles cascaded taxonomy department and category selection', async () => {
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    component.onDepartmentChange('dept-1');
+    expect(component.selectedDepartmentId()).toBe('dept-1');
+    expect(component.availableCategories().length).toBeGreaterThanOrEqual(1);
+    expect(component.availableCategories().some((c) => c.id === 'cat-101')).toBe(true);
+
+    component.onCategoryChange('cat-101');
+    expect(component.selectedCategoryId()).toBe('cat-101');
+    expect(component.availableSubcategories().length).toBeGreaterThanOrEqual(1);
+    expect(component.availableSubcategories().some((s) => s.id === 'subcat-1001')).toBe(true);
+
+    component.onSubcategoryChange('subcat-1001');
+    expect(component['form'].get('subcategoryId')?.value).toBe('subcat-1001');
   });
 });
