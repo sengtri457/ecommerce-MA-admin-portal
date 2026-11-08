@@ -10,10 +10,21 @@ export interface ProductVariant {
 
 export interface Product {
   id: string;
+  legacyId?: number;
   title: string;
+  brand?: string;
+  subcategoryId?: string; // UUID FK to subcategories table
+  category?: string; // Backwards compatibility for existing UI filters
+  categoryName?: string; // Resolved for display in tables
+  departmentName?: string;
   description: string;
+  material?: string;
+  care?: string;
   basePrice: number;
-  category: string;
+  originalPrice?: number;
+  discountPercent?: number;
+  isNew?: boolean;
+  isFeatured?: boolean;
   images: string[];
   variants: ProductVariant[];
   createdAt: string;

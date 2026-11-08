@@ -57,15 +57,15 @@ describe('OrderActionsComponent', () => {
     component = fixture.componentInstance;
   });
 
-  it('renders "Verify" and "Cancel" buttons for PAYMENT_PENDING', () => {
+  it('renders "Verify Payment" and "Cancel Order" buttons for PAYMENT_PENDING', () => {
     fixture.componentRef.setInput('order', createOrder('PAYMENT_PENDING'));
     fixture.detectChanges();
 
     const buttons = fixture.nativeElement.querySelectorAll('button');
     const labels = Array.from(buttons).map((b: any) => b.textContent.trim());
 
-    expect(labels.some((l) => l.includes('Verify'))).toBe(true);
-    expect(labels.some((l) => l.includes('Cancel'))).toBe(true);
+    expect(labels.some((l) => l.includes('Verify Payment'))).toBe(true);
+    expect(labels.some((l) => l.includes('Cancel Order'))).toBe(true);
   });
 
   it('calls confirmDialog.open when clicking Cancel on PAYMENT_PENDING order', async () => {
@@ -94,21 +94,29 @@ describe('OrderActionsComponent', () => {
     expect(mockApi.transition).not.toHaveBeenCalled();
   });
 
-  it('renders "Mark as Processing" for PAID order', () => {
+  it('renders "Start Fulfillment" for PAID order', () => {
     fixture.componentRef.setInput('order', createOrder('PAID'));
     fixture.detectChanges();
 
     const text = fixture.nativeElement.textContent;
-    expect(text).toContain('Mark as Processing');
-    expect(text).not.toContain('Verify');
+    expect(text).toContain('Start Fulfillment');
+    expect(text).not.toContain('Verify Payment');
   });
 
-  it('renders "Assign Courier" for PROCESSING order', () => {
+  it('renders "Mark Ready for Pickup" for PROCESSING order', () => {
     fixture.componentRef.setInput('order', createOrder('PROCESSING'));
     fixture.detectChanges();
 
     const text = fixture.nativeElement.textContent;
-    expect(text).toContain('Assign Courier');
+    expect(text).toContain('Mark Ready for Pickup');
+  });
+
+  it('renders "Assign & Dispatch Courier" for READY_FOR_PICKUP order', () => {
+    fixture.componentRef.setInput('order', createOrder('READY_FOR_PICKUP'));
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('Assign & Dispatch Courier');
   });
 
   it('renders "Open Live Tracker" link for DISPATCHED order', () => {
@@ -118,6 +126,16 @@ describe('OrderActionsComponent', () => {
     const link = fixture.nativeElement.querySelector('a');
     expect(link).toBeTruthy();
     expect(link.textContent).toContain('Open Live Tracker');
+  });
+
+  it('renders "Open Live Tracker" link for OUT_FOR_DELIVERY order', () => {
+    fixture.componentRef.setInput('order', createOrder('OUT_FOR_DELIVERY'));
+    fixture.detectChanges();
+
+    const link = fixture.nativeElement.querySelector('a');
+    expect(link).toBeTruthy();
+    expect(link.textContent).toContain('Open Live Tracker');
+    expect(fixture.nativeElement.textContent).toContain('Confirm Delivered');
   });
 
   it('renders Delivered label for DELIVERED order', () => {
@@ -132,5 +150,12 @@ describe('OrderActionsComponent', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.textContent).toContain('Order Cancelled');
+  });
+
+  it('renders Order Refunded label for REFUNDED order', () => {
+    fixture.componentRef.setInput('order', createOrder('REFUNDED'));
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Order Refunded');
   });
 });

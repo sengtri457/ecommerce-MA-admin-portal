@@ -13,7 +13,12 @@ import {
   injectMutation,
   injectQueryClient,
 } from '@tanstack/angular-query-experimental';
-import { Order, ORDER_TRANSITIONS, OrderStatus } from '../../models/order';
+import {
+  Order,
+  ORDER_TRANSITIONS,
+  OrderStatus,
+  OrderTransitionAction,
+} from '../../models/order';
 import { CourierSuggestion } from '../../models/courier';
 import { OrdersApi } from '../../api/orders.api';
 import { ConfirmDialogService } from '../../shared/confirm-dialog/confirm-dialog.service';
@@ -40,11 +45,11 @@ import { ConfirmDialogService } from '../../shared/confirm-dialog/confirm-dialog
             </svg>
             {{ action.label }}
           </button>
-        } @else if (action.to === 'CANCELLED') {
-          <!-- Destructive Cancel Button -->
+        } @else if (action.danger) {
+          <!-- Destructive Action Button (Cancel / Refund) -->
           <button
             type="button"
-            (click)="onCancelClicked()"
+            (click)="onDangerousAction(action)"
             [disabled]="isBusy()"
             class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 disabled:opacity-50 transition-colors cursor-pointer"
           >
@@ -54,7 +59,7 @@ import { ConfirmDialogService } from '../../shared/confirm-dialog/confirm-dialog
             {{ action.label }}
           </button>
         } @else {
-          <!-- Verify / Mark Processing Button -->
+          <!-- Standard State Progression Button -->
           <button
             type="button"
             (click)="executeTransition(action.to)"
@@ -64,6 +69,18 @@ import { ConfirmDialogService } from '../../shared/confirm-dialog/confirm-dialog
             @if (action.to === 'PAID') {
               <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            } @else if (action.to === 'READY_FOR_PICKUP') {
+              <svg class="w-3.5 h-3.5 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
+              </svg>
+            } @else if (action.to === 'OUT_FOR_DELIVERY') {
+              <svg class="w-3.5 h-3.5 text-purple-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+            } @else if (action.to === 'DELIVERED') {
+              <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
               </svg>
             } @else {
               <svg class="w-3.5 h-3.5 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -75,8 +92,8 @@ import { ConfirmDialogService } from '../../shared/confirm-dialog/confirm-dialog
         }
       }
 
-      <!-- Dispatched: Open Live Tracker Link -->
-      @if (order().status === 'DISPATCHED') {
+      <!-- Dispatched or Out for Delivery: Open Live Tracker Link -->
+      @if (order().status === 'DISPATCHED' || order().status === 'OUT_FOR_DELIVERY') {
         <a
           [routerLink]="['/dispatch']"
           [queryParams]="{ orderId: order().id }"
@@ -104,6 +121,16 @@ import { ConfirmDialogService } from '../../shared/confirm-dialog/confirm-dialog
       @if (order().status === 'CANCELLED') {
         <span class="inline-flex items-center gap-1 text-xs text-neutral-400">
           Order Cancelled
+        </span>
+      }
+
+      <!-- Refunded -->
+      @if (order().status === 'REFUNDED') {
+        <span class="inline-flex items-center gap-1 text-xs text-neutral-500 font-medium">
+          <svg class="w-4 h-4 text-neutral-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 15v-1a4 4 0 00-4-4H4m0 0l3-3m-3 3l3 3m5 6h4a2 2 0 002-2V7a2 2 0 00-2-2H9a2 2 0 00-2 2v2" />
+          </svg>
+          Order Refunded
         </span>
       }
 
@@ -218,13 +245,9 @@ import { ConfirmDialogService } from '../../shared/confirm-dialog/confirm-dialog
               type="button"
               (click)="confirmCourierAssignment()"
               [disabled]="!selectedCourierId() || isAssigning()"
-              class="px-4 py-2 text-xs font-medium text-white bg-neutral-900 hover:bg-neutral-800 disabled:opacity-50 rounded-lg transition-colors shadow-xs cursor-pointer"
+              class="px-4 py-2 text-xs font-medium text-white bg-neutral-900 hover:bg-neutral-800 disabled:opacity-50 rounded-lg transition-colors cursor-pointer shadow-xs"
             >
-              @if (isAssigning()) {
-                Assigning...
-              } @else {
-                Confirm & Dispatch
-              }
+              Assign & Dispatch
             </button>
           </div>
         </div>
@@ -285,24 +308,36 @@ export class OrderActionsComponent {
     }
   }
 
-  async onCancelClicked(): Promise<void> {
+  async onDangerousAction(action: OrderTransitionAction): Promise<void> {
     if (this.isBusy()) return;
 
+    const isRefund = action.to === 'REFUNDED';
+    const title = isRefund ? 'Issue Refund' : 'Cancel Order';
+    const message = isRefund
+      ? `Are you sure you want to process a refund for order ${this.order().orderNumber}? This will mark the order as refunded.`
+      : `Are you sure you want to cancel order ${this.order().orderNumber}? This will mark the order as cancelled and remove it from active processing.`;
+    const confirmText = isRefund ? 'Issue Refund' : 'Cancel Order';
+
     const confirmed = await this.confirmDialog.open({
-      title: 'Cancel Order',
-      message: `Are you sure you want to cancel order ${this.order().orderNumber}? This will mark the order as cancelled and remove it from active processing.`,
-      confirmText: 'Cancel Order',
+      title,
+      message,
+      confirmText,
       cancelText: 'Keep Order',
       danger: true,
     });
 
     if (confirmed) {
       try {
-        await this.transitionMutation.mutateAsync({ id: this.order().id, to: 'CANCELLED' });
+        await this.transitionMutation.mutateAsync({ id: this.order().id, to: action.to });
       } catch {
         // Handled by query cache / error toast
       }
     }
+  }
+
+  // Backwards compatibility alias for existing callers/tests
+  async onCancelClicked(): Promise<void> {
+    return this.onDangerousAction({ label: 'Cancel Order', to: 'CANCELLED', danger: true });
   }
 
   async openCourierPicker(): Promise<void> {

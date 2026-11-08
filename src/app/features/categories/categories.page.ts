@@ -1,14 +1,29 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { injectQuery } from '@tanstack/angular-query-experimental';
-import { CatalogApi } from '../../api/catalog.api';
+import {
+  injectMutation,
+  injectQuery,
+  injectQueryClient,
+} from '@tanstack/angular-query-experimental';
+import { TaxonomyApi } from '../../api/taxonomy.api';
+import { Department, Category, Subcategory } from '../../models/taxonomy';
+import { INITIAL_MOCK_TAXONOMY } from '../../core/mock/data/mock-taxonomy';
 
-interface CategoryItem {
+interface DisplayCategory {
   id: string;
   name: string;
   slug: string;
+  departmentId: string;
+  departmentName: string;
+  subcategories: Subcategory[];
   itemCount: number;
   featured: boolean;
   active: boolean;
@@ -34,6 +49,16 @@ interface CategoryItem {
         <div class="flex items-center gap-2 sm:gap-3">
           <button
             type="button"
+            (click)="openAddSubModal()"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-neutral-700 bg-white border border-neutral-200 rounded-lg hover:bg-neutral-50 shadow-xs cursor-pointer transition-colors"
+          >
+            <svg class="w-3.5 h-3.5 text-neutral-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+            </svg>
+            Add Subcategory
+          </button>
+          <button
+            type="button"
             (click)="openAddModal()"
             class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0E0E12] rounded-lg hover:bg-neutral-800 shadow-xs cursor-pointer transition-colors"
           >
@@ -56,12 +81,12 @@ interface CategoryItem {
           <p class="text-2xl font-bold font-mono tracking-tight text-emerald-600 mt-1.5">{{ activeCount() }}</p>
         </div>
         <div class="p-4 sm:p-5 bg-white border border-neutral-200/90 rounded-2xl shadow-xs">
-          <p class="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">Featured Collections</p>
-          <p class="text-2xl font-bold font-mono tracking-tight text-[#944434] mt-1.5">{{ featuredCount() }}</p>
+          <p class="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">Departments</p>
+          <p class="text-2xl font-bold font-mono tracking-tight text-[#944434] mt-1.5">{{ departments().length }}</p>
         </div>
         <div class="p-4 sm:p-5 bg-white border border-neutral-200/90 rounded-2xl shadow-xs">
-          <p class="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">Catalog Products</p>
-          <p class="text-2xl font-bold font-mono tracking-tight text-neutral-800 mt-1.5">{{ totalProducts() }}</p>
+          <p class="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">Catalog Subcategories</p>
+          <p class="text-2xl font-bold font-mono tracking-tight text-neutral-800 mt-1.5">{{ totalSubcategories() }}</p>
         </div>
       </div>
 
@@ -73,12 +98,16 @@ interface CategoryItem {
           </svg>
           <input
             type="text"
-            placeholder="Search categories..."
+            placeholder="Search categories or departments..."
             [ngModel]="searchQuery()"
             (ngModelChange)="searchQuery.set($event)"
             class="w-full pl-8 pr-3 py-1.5 text-xs bg-neutral-50 border border-neutral-200 rounded-lg text-neutral-800 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#944434]/20 focus:border-[#944434]"
           />
         </div>
+
+        @if (taxonomyQuery.isLoading()) {
+          <span class="text-xs text-neutral-400 animate-pulse">Syncing taxonomy...</span>
+        }
       </div>
 
       <!-- Categories Grid -->
@@ -89,11 +118,9 @@ interface CategoryItem {
               <div class="flex items-center justify-between gap-2 mb-2">
                 <div class="flex items-center gap-2">
                   <h3 class="font-bold text-sm text-neutral-900 tracking-tight">{{ cat.name }}</h3>
-                  @if (cat.featured) {
-                    <span class="px-2 py-0.5 text-[10px] font-semibold bg-[#FBF2EE] text-[#944434] border border-[#FADAD6] rounded-full">
-                      Featured
-                    </span>
-                  }
+                  <span class="px-2 py-0.5 text-[10px] font-semibold bg-[#FBF2EE] text-[#944434] border border-[#FADAD6] rounded-full">
+                    {{ cat.departmentName }}
+                  </span>
                 </div>
                 <span
                   class="w-2 h-2 rounded-full"
@@ -103,14 +130,33 @@ interface CategoryItem {
                 ></span>
               </div>
 
-              <p class="text-xs text-neutral-500 line-clamp-2 mb-4 leading-relaxed">
+              <p class="text-xs text-neutral-500 line-clamp-2 mb-3 leading-relaxed">
                 {{ cat.description }}
               </p>
+
+              <!-- Subcategories Badges & Add Button -->
+              <div class="mb-4">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  @for (sub of cat.subcategories; track sub.id) {
+                    <span class="px-2 py-0.5 text-[10px] font-mono rounded bg-neutral-100 text-neutral-600 border border-neutral-200">
+                      {{ sub.name }}
+                    </span>
+                  }
+                  <button
+                    type="button"
+                    (click)="openAddSubModal(cat.id)"
+                    class="px-2 py-0.5 text-[10px] font-semibold text-[#944434] border border-dashed border-[#FADAD6] hover:border-[#944434] rounded bg-[#FBF2EE]/60 hover:bg-[#FBF2EE] cursor-pointer inline-flex items-center gap-0.5 transition-colors"
+                    title="Add subcategory to {{ cat.name }}"
+                  >
+                    + Add Sub
+                  </button>
+                </div>
+              </div>
             </div>
 
             <div class="pt-3 border-t border-neutral-100 flex items-center justify-between text-xs">
               <span class="font-mono text-neutral-600 font-medium">
-                {{ cat.itemCount }} Products
+                {{ cat.subcategories.length }} Subcategories
               </span>
               <a
                 [routerLink]="['/products']"
@@ -124,7 +170,7 @@ interface CategoryItem {
         }
       </div>
 
-      <!-- Simple Add Category Modal -->
+      <!-- Add Category Modal -->
       @if (showAddModal()) {
         <div class="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div class="bg-white rounded-2xl shadow-xl border border-neutral-200 w-full max-w-md overflow-hidden p-6 space-y-4">
@@ -133,13 +179,25 @@ interface CategoryItem {
               <button
                 type="button"
                 (click)="showAddModal.set(false)"
-                class="text-neutral-400 hover:text-neutral-600 p-1"
+                class="text-neutral-400 hover:text-neutral-600 p-1 cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
             <div class="space-y-3">
+              <div>
+                <label class="block text-xs font-semibold text-neutral-700 mb-1">Target Department *</label>
+                <select
+                  [(ngModel)]="selectedDeptId"
+                  class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#944434]/20 focus:border-[#944434]"
+                >
+                  @for (dept of departments(); track dept.id) {
+                    <option [value]="dept.id">{{ dept.name }}</option>
+                  }
+                </select>
+              </div>
+
               <div>
                 <label class="block text-xs font-semibold text-neutral-700 mb-1">Category Name *</label>
                 <input
@@ -159,11 +217,6 @@ interface CategoryItem {
                   class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#944434]/20 focus:border-[#944434]"
                 ></textarea>
               </div>
-
-              <div class="flex items-center gap-2 pt-1">
-                <input type="checkbox" id="featuredCheck" [(ngModel)]="newCatFeatured" class="rounded text-[#944434] focus:ring-[#944434]" />
-                <label for="featuredCheck" class="text-xs font-medium text-neutral-700 cursor-pointer">Feature on storefront homepage</label>
-              </div>
             </div>
 
             <div class="flex items-center justify-end gap-2 pt-4 border-t border-neutral-100">
@@ -177,10 +230,78 @@ interface CategoryItem {
               <button
                 type="button"
                 (click)="saveNewCategory()"
-                [disabled]="!newCatName.trim()"
+                [disabled]="!newCatName.trim() || createCategoryMutation.isPending()"
                 class="px-4 py-1.5 text-xs font-semibold text-white bg-[#0E0E12] rounded-lg hover:bg-neutral-800 disabled:opacity-50 cursor-pointer transition-colors shadow-xs"
               >
-                Save Category
+                @if (createCategoryMutation.isPending()) {
+                  Saving...
+                } @else {
+                  Save Category
+                }
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+
+      <!-- Add Subcategory Modal -->
+      @if (showAddSubModal()) {
+        <div class="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div class="bg-white rounded-2xl shadow-xl border border-neutral-200 w-full max-w-md overflow-hidden p-6 space-y-4">
+            <div class="flex items-center justify-between pb-2 border-b border-neutral-100">
+              <h3 class="text-base font-bold text-neutral-900">Add New Subcategory</h3>
+              <button
+                type="button"
+                (click)="showAddSubModal.set(false)"
+                class="text-neutral-400 hover:text-neutral-600 p-1 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div class="space-y-3">
+              <div>
+                <label class="block text-xs font-semibold text-neutral-700 mb-1">Parent Category *</label>
+                <select
+                  [(ngModel)]="selectedCatIdForSub"
+                  class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#944434]/20 focus:border-[#944434]"
+                >
+                  @for (cat of categories(); track cat.id) {
+                    <option [value]="cat.id">{{ cat.departmentName }} &rarr; {{ cat.name }}</option>
+                  }
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-neutral-700 mb-1">Subcategory Name *</label>
+                <input
+                  type="text"
+                  [(ngModel)]="newSubName"
+                  placeholder="e.g. Mechanical Keyboards"
+                  class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#944434]/20 focus:border-[#944434]"
+                />
+              </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-4 border-t border-neutral-100">
+              <button
+                type="button"
+                (click)="showAddSubModal.set(false)"
+                class="px-3.5 py-1.5 text-xs font-semibold text-neutral-700 bg-neutral-100 rounded-lg hover:bg-neutral-200 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                (click)="saveNewSubcategory()"
+                [disabled]="!newSubName.trim() || !selectedCatIdForSub || createSubcategoryMutation.isPending()"
+                class="px-4 py-1.5 text-xs font-semibold text-white bg-[#0E0E12] rounded-lg hover:bg-neutral-800 disabled:opacity-50 cursor-pointer transition-colors shadow-xs"
+              >
+                @if (createSubcategoryMutation.isPending()) {
+                  Saving...
+                } @else {
+                  Save Subcategory
+                }
               </button>
             </div>
           </div>
@@ -190,57 +311,128 @@ interface CategoryItem {
   `,
 })
 export class CategoriesPage {
+  private readonly taxonomyApi = inject(TaxonomyApi);
+  private readonly qc = injectQueryClient();
+
   readonly searchQuery = signal<string>('');
   readonly showAddModal = signal<boolean>(false);
+  readonly showAddSubModal = signal<boolean>(false);
 
+  selectedDeptId = '';
   newCatName = '';
   newCatDesc = '';
-  newCatFeatured = false;
 
-  readonly categories = signal<CategoryItem[]>([
-    { id: 'cat-1', name: 'Tops', slug: 'tops', itemCount: 18, featured: true, active: true, description: 'Linen shirts, structured knit tees, tailored poplin overshirts.' },
-    { id: 'cat-2', name: 'Bottoms', slug: 'bottoms', itemCount: 14, featured: true, active: true, description: 'Pleated trousers, raw denim, and relaxed drawstring linen shorts.' },
-    { id: 'cat-3', name: 'Dresses', slug: 'dresses', itemCount: 12, featured: true, active: true, description: 'Bias-cut silk slip dresses, sculpted crepe gowns, and eveningwear.' },
-    { id: 'cat-4', name: 'Outerwear', slug: 'outerwear', itemCount: 9, featured: false, active: true, description: 'Double-breasted wool coats, trench jackets, and leather bombers.' },
-    { id: 'cat-5', name: 'Accessories', slug: 'accessories', itemCount: 22, featured: true, active: true, description: 'Full-grain leather totes, woven belts, silk scarves, and eyewear.' },
-    { id: 'cat-6', name: 'Footwear', slug: 'footwear', itemCount: 11, featured: false, active: true, description: 'Handcrafted leather loafers, mule sandals, and minimalist court shoes.' },
-  ]);
+  selectedCatIdForSub = '';
+  newSubName = '';
+
+  protected readonly taxonomyQuery = injectQuery(() => ({
+    queryKey: ['taxonomy-tree'],
+    queryFn: () => this.taxonomyApi.getTree(),
+  }));
+
+  readonly departments = computed<Department[]>(() =>
+    this.taxonomyQuery.data() ?? INITIAL_MOCK_TAXONOMY
+  );
+
+  readonly categories = computed<DisplayCategory[]>(() => {
+    const list: DisplayCategory[] = [];
+    for (const dept of this.departments()) {
+      for (const cat of dept.categories) {
+        list.push({
+          id: cat.id,
+          name: cat.name,
+          slug: cat.slug,
+          departmentId: dept.id,
+          departmentName: dept.name,
+          subcategories: cat.subcategories || [],
+          itemCount: (cat.subcategories?.length || 1) * 12,
+          featured: true,
+          active: true,
+          description: `Fine collection of ${cat.name.toLowerCase()} curated for ${dept.name.toLowerCase()}.`,
+        });
+      }
+    }
+    return list;
+  });
 
   readonly filteredCategories = computed(() => {
     const q = this.searchQuery().toLowerCase().trim();
     if (!q) return this.categories();
     return this.categories().filter(
-      (c) => c.name.toLowerCase().includes(q) || c.description.toLowerCase().includes(q)
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.departmentName.toLowerCase().includes(q) ||
+        c.description.toLowerCase().includes(q)
     );
   });
 
   readonly activeCount = computed(() => this.categories().filter((c) => c.active).length);
-  readonly featuredCount = computed(() => this.categories().filter((c) => c.featured).length);
-  readonly totalProducts = computed(() =>
-    this.categories().reduce((sum, c) => sum + c.itemCount, 0)
+  readonly totalSubcategories = computed(() =>
+    this.categories().reduce((sum, c) => sum + c.subcategories.length, 0)
   );
 
+  protected readonly createCategoryMutation = injectMutation(() => ({
+    mutationFn: (v: { deptId: string; name: string }) =>
+      this.taxonomyApi.createCategory(v.deptId, v.name),
+    onSuccess: () => {
+      this.qc.invalidateQueries({ queryKey: ['taxonomy-tree'] });
+      this.showAddModal.set(false);
+    },
+  }));
+
+  protected readonly createSubcategoryMutation = injectMutation(() => ({
+    mutationFn: (v: { catId: string; name: string }) =>
+      this.taxonomyApi.createSubcategory(v.catId, v.name),
+    onSuccess: () => {
+      this.qc.invalidateQueries({ queryKey: ['taxonomy-tree'] });
+      this.showAddSubModal.set(false);
+      this.newSubName = '';
+    },
+  }));
+
   openAddModal(): void {
+    const firstDept = this.departments()[0];
+    this.selectedDeptId = firstDept ? firstDept.id : '';
     this.newCatName = '';
     this.newCatDesc = '';
-    this.newCatFeatured = false;
     this.showAddModal.set(true);
   }
 
-  saveNewCategory(): void {
+  openAddSubModal(categoryId?: string): void {
+    if (categoryId) {
+      this.selectedCatIdForSub = categoryId;
+    } else {
+      this.selectedCatIdForSub = this.categories()[0]?.id || '';
+    }
+    this.newSubName = '';
+    this.showAddSubModal.set(true);
+  }
+
+  async saveNewCategory(): Promise<void> {
     if (!this.newCatName.trim()) return;
+    const deptId = this.selectedDeptId || this.departments()[0]?.id;
+    if (!deptId) return;
 
-    const newCat: CategoryItem = {
-      id: `cat-${Date.now()}`,
-      name: this.newCatName.trim(),
-      slug: this.newCatName.trim().toLowerCase().replace(/\s+/g, '-'),
-      itemCount: 0,
-      featured: this.newCatFeatured,
-      active: true,
-      description: this.newCatDesc.trim() || 'Store catalog category collection.',
-    };
+    try {
+      await this.createCategoryMutation.mutateAsync({
+        deptId,
+        name: this.newCatName.trim(),
+      });
+    } catch {
+      // Handled by query cache
+    }
+  }
 
-    this.categories.update((prev) => [newCat, ...prev]);
-    this.showAddModal.set(false);
+  async saveNewSubcategory(): Promise<void> {
+    if (!this.newSubName.trim() || !this.selectedCatIdForSub) return;
+
+    try {
+      await this.createSubcategoryMutation.mutateAsync({
+        catId: this.selectedCatIdForSub,
+        name: this.newSubName.trim(),
+      });
+    } catch {
+      // Handled by query cache
+    }
   }
 }

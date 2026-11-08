@@ -245,9 +245,12 @@ export class OrdersPage {
     { key: 'PAYMENT_PENDING', label: 'Payment Pending' },
     { key: 'PAID', label: 'Paid' },
     { key: 'PROCESSING', label: 'Processing' },
+        { key: 'READY_FOR_PICKUP', label: 'Ready for Pickup' },
     { key: 'DISPATCHED', label: 'Dispatched' },
+    { key: 'OUT_FOR_DELIVERY', label: 'Out for Delivery' },
     { key: 'DELIVERED', label: 'Delivered' },
     { key: 'CANCELLED', label: 'Cancelled' },
+    { key: 'REFUNDED', label: 'Refunded' },
   ];
 
   // TanStack Query to fetch orders reactive to selectedStatus

@@ -22,7 +22,10 @@ import {
   injectQueryClient,
 } from '@tanstack/angular-query-experimental';
 import { CatalogApi } from '../../api/catalog.api';
+import { TaxonomyApi } from '../../api/taxonomy.api';
 import { Product, ProductVariant } from '../../models/product';
+import { Department, Category, Subcategory } from '../../models/taxonomy';
+import { INITIAL_MOCK_TAXONOMY } from '../../core/mock/data/mock-taxonomy';
 import { ImageUploadComponent } from '../../shared/image-upload/image-upload.component';
 
 @Component({
@@ -97,25 +100,19 @@ import { ImageUploadComponent } from '../../shared/image-upload/image-upload.com
                 }
               </div>
 
-              <!-- Description -->
-              <div>
-                <label for="prod-desc" class="block text-xs font-medium text-neutral-700 mb-1">Description *</label>
-                <textarea
-                  id="prod-desc"
-                  rows="3"
-                  formControlName="description"
-                  placeholder="Describe materials, cut, fabric weight, care instructions..."
-                  class="w-full px-3 py-2 border rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-neutral-900"
-                  [class.border-red-500]="form.get('description')?.touched && form.get('description')?.invalid"
-                  [class.border-neutral-300]="!form.get('description')?.touched || form.get('description')?.valid"
-                ></textarea>
-                @if (form.get('description')?.touched && form.get('description')?.hasError('required')) {
-                  <p class="text-xs text-red-600 mt-1">Description is required.</p>
-                }
-              </div>
-
+              <!-- Brand & Base Price Row -->
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <!-- Base Price -->
+                <div>
+                  <label for="prod-brand" class="block text-xs font-medium text-neutral-700 mb-1">Brand</label>
+                  <input
+                    id="prod-brand"
+                    type="text"
+                    formControlName="brand"
+                    placeholder="e.g. MA Atelier"
+                    class="w-full px-3 py-2 border border-neutral-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-neutral-900"
+                  />
+                </div>
+
                 <div>
                   <label for="prod-price" class="block text-xs font-medium text-neutral-700 mb-1">Base Price ($ USD) *</label>
                   <input
@@ -133,21 +130,91 @@ import { ImageUploadComponent } from '../../shared/image-upload/image-upload.com
                     <p class="text-xs text-red-600 mt-1">Price cannot be negative.</p>
                   }
                 </div>
+              </div>
 
-                <!-- Category -->
-                <div>
-                  <label for="prod-cat" class="block text-xs font-medium text-neutral-700 mb-1">Category *</label>
-                  <select
-                    id="prod-cat"
-                    formControlName="category"
-                    class="w-full px-3 py-2 border border-neutral-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-neutral-900"
-                  >
-                    <option value="Tops">Tops</option>
-                    <option value="Bottoms">Bottoms</option>
-                    <option value="Outerwear">Outerwear</option>
-                    <option value="Accessories">Accessories</option>
-                    <option value="Footwear">Footwear</option>
-                  </select>
+              <!-- Description -->
+              <div>
+                <label for="prod-desc" class="block text-xs font-medium text-neutral-700 mb-1">Description *</label>
+                <textarea
+                  id="prod-desc"
+                  rows="3"
+                  formControlName="description"
+                  placeholder="Describe materials, cut, fabric weight, care instructions..."
+                  class="w-full px-3 py-2 border rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-neutral-900"
+                  [class.border-red-500]="form.get('description')?.touched && form.get('description')?.invalid"
+                  [class.border-neutral-300]="!form.get('description')?.touched || form.get('description')?.valid"
+                ></textarea>
+                @if (form.get('description')?.touched && form.get('description')?.hasError('required')) {
+                  <p class="text-xs text-red-600 mt-1">Description is required.</p>
+                }
+              </div>
+
+              <!-- 3-Tier Catalog Taxonomy Hierarchy -->
+              <div class="pt-2 border-t border-neutral-100 space-y-3">
+                <div class="flex items-center justify-between">
+                  <label class="block text-xs font-semibold text-neutral-800 uppercase tracking-wider">
+                    Taxonomy Hierarchy (Department &rarr; Category &rarr; Subcategory)
+                  </label>
+                  @if (taxonomyQuery.isLoading()) {
+                    <span class="text-[11px] text-neutral-400 animate-pulse">Loading taxonomy...</span>
+                  }
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <!-- Tier 1: Department -->
+                  <div>
+                    <label for="dept-select" class="block text-[11px] font-medium text-neutral-600 mb-1">Department</label>
+                    <select
+                      id="dept-select"
+                      [value]="selectedDepartmentId()"
+                      (change)="onDepartmentChange($any($event.target).value)"
+                      class="w-full px-2.5 py-1.5 border border-neutral-300 rounded-lg text-xs bg-white focus:outline-none focus:ring-2 focus:ring-neutral-900"
+                    >
+                      <option value="">Select Dept...</option>
+                      @for (dept of departments(); track dept.id) {
+                        <option [value]="dept.id">{{ dept.name }}</option>
+                      }
+                    </select>
+                  </div>
+
+                  <!-- Tier 2: Category -->
+                  <div>
+                    <label for="cat-select" class="block text-[11px] font-medium text-neutral-600 mb-1">Category</label>
+                    <select
+                      id="cat-select"
+                      [value]="selectedCategoryId()"
+                      (change)="onCategoryChange($any($event.target).value)"
+                      [disabled]="!selectedDepartmentId() || availableCategories().length === 0"
+                      class="w-full px-2.5 py-1.5 border border-neutral-300 rounded-lg text-xs bg-white focus:outline-none focus:ring-2 focus:ring-neutral-900 disabled:bg-neutral-50 disabled:text-neutral-400"
+                    >
+                      <option value="">Select Category...</option>
+                      @for (cat of availableCategories(); track cat.id) {
+                        <option [value]="cat.id">{{ cat.name }}</option>
+                      }
+                    </select>
+                  </div>
+
+                  <!-- Tier 3: Subcategory (Binds to subcategoryId) -->
+                  <div>
+                    <label for="subcat-select" class="block text-[11px] font-medium text-neutral-600 mb-1">Subcategory</label>
+                    <select
+                      id="subcat-select"
+                      formControlName="subcategoryId"
+                      (change)="onSubcategoryChange($any($event.target).value)"
+                      [attr.disabled]="!selectedCategoryId() || availableSubcategories().length === 0 ? true : null"
+                      class="w-full px-2.5 py-1.5 border border-neutral-300 rounded-lg text-xs bg-white focus:outline-none focus:ring-2 focus:ring-neutral-900 disabled:bg-neutral-50 disabled:text-neutral-400"
+                    >
+                      <option value="">Select Subcategory...</option>
+                      @for (sub of availableSubcategories(); track sub.id) {
+                        <option [value]="sub.id">{{ sub.name }}</option>
+                      }
+                    </select>
+                  </div>
+                </div>
+
+                <!-- Legacy Category Fallback Input for backwards compatibility -->
+                <div class="hidden">
+                  <input type="text" formControlName="category" />
                 </div>
               </div>
             </div>
@@ -190,10 +257,10 @@ import { ImageUploadComponent } from '../../shared/image-upload/image-upload.com
                       }
                     </div>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-5 gap-3">
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
                       <!-- Color Name -->
-                      <div class="sm:col-span-2">
-                        <label class="block text-[11px] font-medium text-neutral-600 mb-1">Color Name</label>
+                      <div>
+                        <label class="block text-[11px] font-medium text-neutral-600 mb-1">Color</label>
                         <input
                           type="text"
                           formControlName="colorName"
@@ -299,6 +366,7 @@ import { ImageUploadComponent } from '../../shared/image-upload/image-upload.com
 export class ProductEditorPage {
   private readonly fb = inject(FormBuilder);
   private readonly api = inject(CatalogApi);
+  private readonly taxonomyApi = inject(TaxonomyApi);
   private readonly router = inject(Router);
   private readonly qc = injectQueryClient();
 
@@ -308,11 +376,38 @@ export class ProductEditorPage {
   protected readonly isEditMode = computed(() => Boolean(this.id()));
   protected readonly imageUrl = signal<string | null>(null);
 
+  // Cascaded taxonomy selections
+  readonly selectedDepartmentId = signal<string>('');
+  readonly selectedCategoryId = signal<string>('');
+
+  protected readonly taxonomyQuery = injectQuery(() => ({
+    queryKey: ['taxonomy-tree'],
+    queryFn: () => this.taxonomyApi.getTree(),
+  }));
+
+  readonly departments = computed<Department[]>(() => this.taxonomyQuery.data() ?? INITIAL_MOCK_TAXONOMY);
+
+  readonly availableCategories = computed<Category[]>(() => {
+    const deptId = this.selectedDepartmentId();
+    if (!deptId) return [];
+    const dept = this.departments().find((d) => d.id === deptId);
+    return dept?.categories ?? [];
+  });
+
+  readonly availableSubcategories = computed<Subcategory[]>(() => {
+    const catId = this.selectedCategoryId();
+    if (!catId) return [];
+    const cat = this.availableCategories().find((c) => c.id === catId);
+    return cat?.subcategories ?? [];
+  });
+
   protected readonly form: FormGroup = this.fb.group({
     title: ['', [Validators.required, Validators.minLength(3)]],
+    brand: [''],
     description: ['', [Validators.required]],
     basePrice: [0, [Validators.required, Validators.min(0)]],
     category: ['Tops', [Validators.required]],
+    subcategoryId: [''],
     variants: this.fb.array([]),
   });
 
@@ -352,7 +447,6 @@ export class ProductEditorPage {
   });
 
   protected readonly totalStock = computed(() => {
-    // Computes total stock across all variant controls
     let sum = 0;
     for (const ctrl of this.variantsArray.controls) {
       sum += Number(ctrl.get('stockQuantity')?.value || 0);
@@ -367,9 +461,11 @@ export class ProductEditorPage {
       if (prod) {
         this.form.patchValue({
           title: prod.title,
+          brand: prod.brand || '',
           description: prod.description,
           basePrice: prod.basePrice,
-          category: prod.category,
+          category: prod.category || 'Tops',
+          subcategoryId: prod.subcategoryId || '',
         });
 
         if (prod.images && prod.images.length > 0) {
@@ -381,12 +477,54 @@ export class ProductEditorPage {
         for (const v of prod.variants) {
           this.variantsArray.push(this.createVariantGroup(v));
         }
+
+        // Try to resolve department & category for subcategoryId if taxonomy is available
+        const depts = this.departments();
+        if (prod.subcategoryId && depts.length > 0) {
+          this.resolveHierarchyFromSubcategoryId(prod.subcategoryId, depts);
+        }
       }
     });
 
     // Default initial variant for new product
     if (!this.id() && this.variantsArray.length === 0) {
       this.addVariant();
+    }
+  }
+
+  onDepartmentChange(deptId: string): void {
+    this.selectedDepartmentId.set(deptId);
+    this.selectedCategoryId.set('');
+    this.form.patchValue({ subcategoryId: '' });
+  }
+
+  onCategoryChange(catId: string): void {
+    this.selectedCategoryId.set(catId);
+    this.form.patchValue({ subcategoryId: '' });
+    const cat = this.availableCategories().find((c) => c.id === catId);
+    if (cat) {
+      this.form.patchValue({ category: cat.name });
+    }
+  }
+
+  onSubcategoryChange(subcatId: string): void {
+    this.form.patchValue({ subcategoryId: subcatId });
+    const sub = this.availableSubcategories().find((s) => s.id === subcatId);
+    if (sub) {
+      this.form.patchValue({ category: sub.name });
+    }
+  }
+
+  private resolveHierarchyFromSubcategoryId(subcatId: string, depts: Department[]): void {
+    for (const d of depts) {
+      for (const c of d.categories) {
+        const match = c.subcategories.find((s) => s.id === subcatId);
+        if (match) {
+          this.selectedDepartmentId.set(d.id);
+          this.selectedCategoryId.set(c.id);
+          return;
+        }
+      }
     }
   }
 
@@ -436,9 +574,11 @@ export class ProductEditorPage {
 
     const payload = {
       title: val.title,
+      brand: val.brand || 'MA Atelier',
       description: val.description,
       basePrice: Number(val.basePrice),
-      category: val.category,
+      category: val.category || 'Tops',
+      subcategoryId: val.subcategoryId || undefined,
       images,
       variants: (val.variants || []).map((v: any) => ({
         ...v,

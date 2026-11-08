@@ -2,9 +2,12 @@ export type OrderStatus =
   | 'PAYMENT_PENDING'
   | 'PAID'
   | 'PROCESSING'
+  | 'READY_FOR_PICKUP'
   | 'DISPATCHED'
+  | 'OUT_FOR_DELIVERY'
   | 'DELIVERED'
-  | 'CANCELLED';
+  | 'CANCELLED'
+  | 'REFUNDED';
 
 export interface OrderItem {
   id: string;
@@ -31,14 +34,37 @@ export interface Order {
   updatedAt: string;
 }
 
-export const ORDER_TRANSITIONS: Record<OrderStatus, { label: string; to: OrderStatus }[]> = {
+export interface OrderTransitionAction {
+  label: string;
+  to: OrderStatus;
+  danger?: boolean;
+}
+
+export const ORDER_TRANSITIONS: Record<OrderStatus, OrderTransitionAction[]> = {
   PAYMENT_PENDING: [
-    { label: 'Verify', to: 'PAID' },
-    { label: 'Cancel', to: 'CANCELLED' },
+    { label: 'Verify Payment', to: 'PAID' },
+    { label: 'Cancel Order', to: 'CANCELLED', danger: true },
   ],
-  PAID: [{ label: 'Mark as Processing', to: 'PROCESSING' }],
-  PROCESSING: [{ label: 'Assign Courier', to: 'DISPATCHED' }],
-  DISPATCHED: [],
-  DELIVERED: [],
+  PAID: [
+    { label: 'Start Fulfillment', to: 'PROCESSING' },
+    { label: 'Issue Full Refund', to: 'REFUNDED', danger: true },
+  ],
+  PROCESSING: [
+    { label: 'Mark Ready for Pickup', to: 'READY_FOR_PICKUP' },
+    { label: 'Cancel Order', to: 'CANCELLED', danger: true },
+  ],
+  READY_FOR_PICKUP: [
+    { label: 'Assign & Dispatch Courier', to: 'DISPATCHED' },
+  ],
+  DISPATCHED: [
+    { label: 'Depart for Delivery', to: 'OUT_FOR_DELIVERY' },
+  ],
+  OUT_FOR_DELIVERY: [
+    { label: 'Confirm Delivered', to: 'DELIVERED' },
+  ],
+  DELIVERED: [
+    { label: 'Process Return/Refund', to: 'REFUNDED', danger: true },
+  ],
   CANCELLED: [],
+  REFUNDED: [],
 };
