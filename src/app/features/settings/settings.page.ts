@@ -20,7 +20,7 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
         <div>
           <h1 class="text-2xl font-bold tracking-tight text-neutral-900">Settings</h1>
           <p class="text-sm text-neutral-500 mt-1">
-            Store configuration, developer API keys, and webhook event integrations
+            Manage store configuration, developer API keys, and webhook integrations.
           </p>
         </div>
       </div>
@@ -31,8 +31,8 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
           <button
             type="button"
             (click)="activeTab.set('profile')"
-            [class.border-primary-600]="activeTab() === 'profile'"
-            [class.text-primary-600]="activeTab() === 'profile'"
+            [class.border-[#944434]]="activeTab() === 'profile'"
+            [class.text-[#944434]]="activeTab() === 'profile'"
             [class.border-transparent]="activeTab() !== 'profile'"
             [class.text-neutral-500]="activeTab() !== 'profile'"
             class="py-3 px-1 border-b-2 font-medium text-xs cursor-pointer hover:text-neutral-700 transition-colors"
@@ -43,8 +43,8 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
           <button
             type="button"
             (click)="activeTab.set('keys')"
-            [class.border-primary-600]="activeTab() === 'keys'"
-            [class.text-primary-600]="activeTab() === 'keys'"
+            [class.border-[#944434]]="activeTab() === 'keys'"
+            [class.text-[#944434]]="activeTab() === 'keys'"
             [class.border-transparent]="activeTab() !== 'keys'"
             [class.text-neutral-500]="activeTab() !== 'keys'"
             class="py-3 px-1 border-b-2 font-medium text-xs cursor-pointer hover:text-neutral-700 transition-colors"
@@ -55,8 +55,8 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
           <button
             type="button"
             (click)="activeTab.set('webhooks')"
-            [class.border-primary-600]="activeTab() === 'webhooks'"
-            [class.text-primary-600]="activeTab() === 'webhooks'"
+            [class.border-[#944434]]="activeTab() === 'webhooks'"
+            [class.text-[#944434]]="activeTab() === 'webhooks'"
             [class.border-transparent]="activeTab() !== 'webhooks'"
             [class.text-neutral-500]="activeTab() !== 'webhooks'"
             class="py-3 px-1 border-b-2 font-medium text-xs cursor-pointer hover:text-neutral-700 transition-colors"
@@ -69,10 +69,10 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
 
       <!-- TAB 1: Store Profile -->
       @if (activeTab() === 'profile') {
-        <div class="bg-white border border-neutral-200/90 rounded-xl shadow-xs p-6 max-w-3xl space-y-6">
+        <div class="bg-white border border-neutral-200/90 rounded-2xl shadow-xs p-6 max-w-3xl space-y-6">
           <div>
             <h2 class="text-base font-semibold text-neutral-900">Store Profile Configuration</h2>
-            <p class="text-xs text-neutral-500 mt-0.5">Primary business identity and dispatch parameters</p>
+            <p class="text-xs text-neutral-500 mt-0.5">Store identity and dispatch settings</p>
           </div>
 
           @if (profileQuery.isLoading()) {
@@ -89,7 +89,7 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
                   <input
                     type="text"
                     formControlName="storeName"
-                    class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-primary-500"
+                    class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#944434]/20 focus:border-[#944434]"
                     data-testid="store-name-input"
                   />
                 </div>
@@ -99,7 +99,7 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
                   <input
                     type="email"
                     formControlName="contactEmail"
-                    class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-primary-500"
+                    class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#944434]/20 focus:border-[#944434]"
                     data-testid="store-email-input"
                   />
                 </div>
@@ -111,7 +111,7 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
                   <input
                     type="text"
                     formControlName="supportPhone"
-                    class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-primary-500"
+                    class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#944434]/20 focus:border-[#944434]"
                     data-testid="store-phone-input"
                   />
                 </div>
@@ -120,7 +120,7 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
                   <label class="block text-xs font-semibold text-neutral-700 mb-1">Currency</label>
                   <select
                     formControlName="currency"
-                    class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-primary-500 bg-white"
+                    class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#944434]/20 focus:border-[#944434] bg-white"
                   >
                     <option value="USD">USD ($)</option>
                     <option value="KHR">KHR (៛)</option>
@@ -132,7 +132,7 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
                   <input
                     type="number"
                     formControlName="deliveryRadiusKm"
-                    class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-primary-500"
+                    class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#944434]/20 focus:border-[#944434]"
                     data-testid="delivery-radius-input"
                   />
                 </div>
@@ -143,7 +143,7 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
                 <input
                   type="text"
                   formControlName="address"
-                  class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-primary-500"
+                  class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#944434]/20 focus:border-[#944434]"
                   data-testid="store-address-input"
                 />
               </div>
@@ -160,7 +160,7 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
                 <button
                   type="submit"
                   [disabled]="profileForm.invalid || isSavingProfile()"
-                  class="px-4 py-2 text-xs font-semibold text-white bg-primary-600 rounded-lg hover:bg-primary-700 disabled:opacity-50 cursor-pointer transition-colors"
+                  class="px-4 py-2 text-xs font-semibold text-white bg-[#0E0E12] rounded-lg hover:bg-neutral-800 disabled:opacity-50 cursor-pointer transition-colors shadow-xs"
                   data-testid="save-profile-btn"
                 >
                   {{ isSavingProfile() ? 'Saving Changes...' : 'Save Profile' }}
@@ -173,7 +173,7 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
 
       <!-- TAB 2: API Keys -->
       @if (activeTab() === 'keys') {
-        <div class="bg-white border border-neutral-200/90 rounded-xl shadow-xs p-6 space-y-6">
+        <div class="bg-white border border-neutral-200/90 rounded-2xl shadow-xs p-6 space-y-6">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h2 class="text-base font-semibold text-neutral-900">Developer API Keys</h2>
@@ -184,7 +184,7 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
             <button
               type="button"
               (click)="openKeyModal()"
-              class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-primary-600 rounded-lg hover:bg-primary-700 cursor-pointer shadow-xs"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#0E0E12] rounded-lg hover:bg-neutral-800 cursor-pointer shadow-xs transition-colors"
               data-testid="create-key-btn"
             >
               + Generate New Key
@@ -224,7 +224,7 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
                         <button
                           type="button"
                           (click)="revealKey(key.id)"
-                          class="text-xs font-semibold text-primary-600 hover:text-primary-700 cursor-pointer"
+                          class="text-xs font-semibold text-[#944434] hover:text-[#7E3729] cursor-pointer"
                           [attr.data-testid]="'reveal-key-btn-' + key.id"
                         >
                           Reveal
@@ -253,7 +253,7 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
                     <button
                       type="button"
                       (click)="revokeKey(key)"
-                      class="px-2.5 py-1 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-md hover:bg-rose-100 cursor-pointer"
+                      class="px-2.5 py-1 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-md hover:bg-rose-100 cursor-pointer transition-colors"
                       [attr.data-testid]="'revoke-key-btn-' + key.id"
                     >
                       Revoke Key
@@ -268,7 +268,7 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
 
       <!-- TAB 3: Webhooks -->
       @if (activeTab() === 'webhooks') {
-        <div class="bg-white border border-neutral-200/90 rounded-xl shadow-xs p-6 space-y-6">
+        <div class="bg-white border border-neutral-200/90 rounded-2xl shadow-xs p-6 space-y-6">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h2 class="text-base font-semibold text-neutral-900">Webhook Event Subscriptions</h2>
@@ -279,7 +279,7 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
             <button
               type="button"
               (click)="openWebhookModal()"
-              class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-primary-600 rounded-lg hover:bg-primary-700 cursor-pointer shadow-xs"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#0E0E12] rounded-lg hover:bg-neutral-800 cursor-pointer shadow-xs transition-colors"
               data-testid="create-webhook-btn"
             >
               + Add Endpoint
@@ -330,6 +330,7 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
                       (click)="deleteWebhook(hook.id)"
                       class="p-1 text-neutral-400 hover:text-rose-600 cursor-pointer"
                       [attr.data-testid]="'delete-webhook-btn-' + hook.id"
+                      aria-label="Delete webhook"
                     >
                       ✕
                     </button>
@@ -353,7 +354,7 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
                 [value]="newKeyName()"
                 (input)="newKeyName.set($any($event.target).value)"
                 placeholder="e.g. Analytics Exporter Service"
-                class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-primary-500"
+                class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#944434]/20 focus:border-[#944434]"
                 data-testid="new-key-name-input"
               />
             </div>
@@ -369,7 +370,7 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
                 type="button"
                 (click)="submitCreateKey()"
                 [disabled]="!newKeyName().trim()"
-                class="px-4 py-1.5 text-xs font-semibold text-white bg-primary-600 rounded-lg hover:bg-primary-700 disabled:opacity-50 cursor-pointer"
+                class="px-4 py-1.5 text-xs font-semibold text-white bg-[#0E0E12] rounded-lg hover:bg-neutral-800 disabled:opacity-50 cursor-pointer transition-colors shadow-xs"
                 data-testid="confirm-create-key-btn"
               >
                 Generate Key
@@ -391,7 +392,7 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
                 [value]="newWebhookUrl()"
                 (input)="newWebhookUrl.set($any($event.target).value)"
                 placeholder="https://your-service.com/webhook"
-                class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-primary-500"
+                class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#944434]/20 focus:border-[#944434]"
                 data-testid="new-webhook-url-input"
               />
             </div>
@@ -399,19 +400,19 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
               <label class="block text-xs font-semibold text-neutral-700 mb-2">Subscribe to Events</label>
               <div class="grid grid-cols-2 gap-2 text-xs">
                 <label class="flex items-center gap-2 cursor-pointer">
-                  <input type="checkbox" checked disabled class="rounded text-primary-600" />
+                  <input type="checkbox" checked disabled class="rounded text-[#944434] focus:ring-[#944434]" />
                   <span>order.created</span>
                 </label>
                 <label class="flex items-center gap-2 cursor-pointer">
-                  <input type="checkbox" checked disabled class="rounded text-primary-600" />
+                  <input type="checkbox" checked disabled class="rounded text-[#944434] focus:ring-[#944434]" />
                   <span>order.dispatched</span>
                 </label>
                 <label class="flex items-center gap-2 cursor-pointer">
-                  <input type="checkbox" checked disabled class="rounded text-primary-600" />
+                  <input type="checkbox" checked disabled class="rounded text-[#944434] focus:ring-[#944434]" />
                   <span>order.delivered</span>
                 </label>
                 <label class="flex items-center gap-2 cursor-pointer">
-                  <input type="checkbox" checked disabled class="rounded text-primary-600" />
+                  <input type="checkbox" checked disabled class="rounded text-[#944434] focus:ring-[#944434]" />
                   <span>stock.low</span>
                 </label>
               </div>
@@ -428,7 +429,7 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
                 type="button"
                 (click)="submitCreateWebhook()"
                 [disabled]="!newWebhookUrl().trim()"
-                class="px-4 py-1.5 text-xs font-semibold text-white bg-primary-600 rounded-lg hover:bg-primary-700 disabled:opacity-50 cursor-pointer"
+                class="px-4 py-1.5 text-xs font-semibold text-white bg-[#0E0E12] rounded-lg hover:bg-neutral-800 disabled:opacity-50 cursor-pointer transition-colors shadow-xs"
                 data-testid="confirm-create-webhook-btn"
               >
                 Save Endpoint

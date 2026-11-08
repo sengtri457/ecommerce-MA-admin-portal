@@ -251,7 +251,7 @@ import { ImageUploadComponent } from '../../shared/image-upload/image-upload.com
                         type="text"
                         formControlName="sku"
                         placeholder="AUTO-GENERATED-SKU"
-                        class="px-2 py-1 border border-neutral-200 rounded text-xs font-mono text-neutral-600 bg-white"
+                        class="px-2.5 py-1.5 border border-neutral-300 rounded-lg text-xs font-mono text-neutral-700 bg-white flex-1 max-w-xs focus:outline-none focus:ring-1 focus:ring-neutral-900"
                       />
                     </div>
                   </div>

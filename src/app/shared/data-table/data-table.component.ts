@@ -36,8 +36,8 @@ const features = tableFeatures(stockFeatures);
     <div class="border border-neutral-200 rounded-xl overflow-hidden bg-white shadow-xs">
       <!-- Search & Filter bar -->
       @if (showFilter()) {
-        <div class="p-4 border-b border-neutral-200 flex items-center justify-between gap-4 bg-neutral-50/50">
-          <div class="relative flex-1 max-w-sm">
+        <div class="p-4 border-b border-neutral-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 bg-neutral-50/50">
+          <div class="relative w-full sm:max-w-sm">
             <input
               type="text"
               [ngModel]="globalFilter()"
@@ -79,7 +79,7 @@ const features = tableFeatures(stockFeatures);
               <tr>
                 @for (header of headerGroup.headers; track header.id) {
                   <th
-                    class="py-3 px-4 select-none"
+                    class="py-3 px-4 select-none whitespace-nowrap"
                     [class.cursor-pointer]="header.column.getCanSort()"
                     [class.hover:bg-neutral-100]="header.column.getCanSort()"
                     (click)="header.column.getToggleSortingHandler()?.($event)"
@@ -149,7 +149,7 @@ const features = tableFeatures(stockFeatures);
                   class="hover:bg-neutral-50/80 transition-colors cursor-pointer"
                 >
                   @for (cell of row.getVisibleCells(); track cell.id) {
-                    <td class="py-3 px-4">
+                    <td class="py-3 px-4 whitespace-nowrap">
                       <ng-container *flexRender="cell.column.columnDef.cell; props: cell.getContext(); let cellContent">
                         {{ cellContent }}
                       </ng-container>
@@ -164,7 +164,7 @@ const features = tableFeatures(stockFeatures);
 
       <!-- Pagination bar -->
       @if (!loading() && !error() && table.getRowModel().rows.length > 0) {
-        <div class="px-4 py-3 border-t border-neutral-200 bg-neutral-50/50 flex items-center justify-between text-xs text-neutral-600">
+        <div class="px-4 py-3 border-t border-neutral-200 bg-neutral-50/50 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-neutral-600">
           <div>
             Showing
             <span class="font-semibold text-neutral-900">{{ startIndex() }}</span>

@@ -28,7 +28,7 @@ import { HeaderComponent } from './header.component';
       <div class="lg:pl-64 flex flex-col min-h-screen min-w-0">
         <app-header (toggleSidebar)="sidebarOpen.update(v => !v)" />
 
-        <main class="flex-1 p-8 overflow-y-auto">
+        <main class="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto min-w-0">
           <router-outlet />
         </main>
       </div>

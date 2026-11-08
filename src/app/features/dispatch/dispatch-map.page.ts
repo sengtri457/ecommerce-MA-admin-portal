@@ -33,7 +33,7 @@ import { OrdersApi } from '../../api/orders.api';
         <div>
           <h1 class="text-2xl font-bold tracking-tight text-neutral-900">Live Dispatch & Fleet Map</h1>
           <p class="text-sm text-neutral-500 mt-1">
-            Real-time geospatial fleet monitoring, battery telemetry, and instant courier dispatch.
+            Live courier locations, battery status, and instant delivery dispatch.
           </p>
         </div>
 

@@ -6,7 +6,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div
-      class="p-6 bg-white border border-neutral-200/80 rounded-2xl shadow-xs transition-all duration-200 hover:shadow-md hover:border-neutral-300/80 flex flex-col justify-between min-h-[148px]"
+      class="p-5 sm:p-6 bg-white border border-neutral-200/80 rounded-2xl shadow-xs transition-all duration-200 hover:shadow-md hover:border-neutral-300/80 flex flex-col justify-between min-h-[148px]"
       [attr.data-testid]="'stat-card-' + testId()"
     >
       @if (loading()) {
@@ -21,13 +21,13 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
       } @else {
         <div>
           <!-- Top Row: Title & Styled Icon Badge -->
-          <div class="flex items-center justify-between">
-            <p class="text-[11px] font-bold uppercase tracking-wider text-neutral-400">
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-neutral-400 truncate">
               {{ title() }}
             </p>
             @if (icon()) {
               <div
-                class="w-8 h-8 rounded-full flex items-center justify-center transition-transform duration-200 hover:scale-105"
+                class="w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-transform duration-200 hover:scale-105"
                 [class]="iconStyles()"
               >
                 @switch (icon()) {
@@ -57,19 +57,19 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
           </div>
 
           <!-- Metric Value & Trend Row -->
-          <div class="flex items-baseline gap-2.5 mt-2">
+          <div class="flex items-baseline flex-wrap gap-2 mt-2">
             <span class="text-2xl font-bold tracking-tight text-neutral-900 font-sans">
               {{ value() }}<span class="text-base font-semibold text-neutral-800">{{ valueSuffix() }}</span>
             </span>
             @if (trendPercent() !== null && trendPercent() !== undefined) {
               <span
-                class="inline-flex items-center text-xs font-semibold px-1.5 py-0.5 rounded-md"
+                class="inline-flex items-center text-xs font-semibold px-1.5 py-0.5 rounded-md shrink-0"
                 [class]="isPositiveTrend() ? 'text-emerald-600 bg-emerald-50' : 'text-rose-600 bg-rose-50'"
               >
                 {{ isPositiveTrend() ? '+' : '' }}{{ trendPercent() }}%
               </span>
             } @else if (highlightBadge()) {
-              <span class="text-xs font-semibold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded-md">
+              <span class="text-xs font-semibold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded-md shrink-0">
                 {{ highlightBadge() }}
               </span>
             }
@@ -77,11 +77,14 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
         </div>
 
         <!-- Bottom Subtext / Target Status -->
-        <div class="mt-3 pt-2.5 border-t border-neutral-100 flex items-center justify-between text-[11px] text-neutral-500 font-medium">
-          @if (trendPercent() !== null && trendPercent() !== undefined) {
-            <span class="truncate">{{ trendLabel() }}</span>
-          } @else if (subtext()) {
+        <div class="mt-3 pt-2.5 border-t border-neutral-100 flex items-center justify-between text-[11px] text-neutral-500 font-medium gap-2">
+          @if (subtext()) {
             <span class="truncate">{{ subtext() }}</span>
+            @if (trendPercent() !== null && trendPercent() !== undefined) {
+              <span class="text-[10px] text-neutral-400 shrink-0">{{ trendLabel() }}</span>
+            }
+          } @else if (trendPercent() !== null && trendPercent() !== undefined) {
+            <span class="truncate">{{ trendLabel() }}</span>
           }
         </div>
       }

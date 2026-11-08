@@ -45,7 +45,7 @@ interface StatusTab {
         <div>
           <h1 class="text-2xl font-bold tracking-tight text-neutral-900">Orders</h1>
           <p class="text-sm text-neutral-500 mt-1">
-            Order lifecycle and state transition pipeline: verify payments, dispatch couriers, and track fulfillment.
+            Manage customer orders, update fulfillment status, and assign couriers.
           </p>
         </div>
 
@@ -133,7 +133,7 @@ interface StatusTab {
               <!-- Actions Section -->
               <div class="p-4 rounded-xl bg-neutral-50 border border-neutral-200">
                 <div class="text-xs font-semibold text-neutral-600 uppercase tracking-wider mb-2.5">
-                  Lifecycle Action Pipeline
+                  Order Actions
                 </div>
                 <app-order-actions
                   [order]="order"

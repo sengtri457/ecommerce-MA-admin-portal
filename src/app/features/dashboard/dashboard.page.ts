@@ -20,22 +20,12 @@ import { RecentOrdersComponent } from './recent-orders.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="space-y-8 w-full pb-10">
-      <!-- Hidden/Accessible Breadcrumb & Test Hook -->
-      <div class="sr-only" aria-label="Dashboard View Context">
-        <h1>Dashboard</h1>
-        <p>Overview of store revenue, fulfillment, and telemetry</p>
-      </div>
-
-      <!-- Luxury Dark Hero Analytics Banner (Figma Masterpiece 486:4342) -->
-      <section class="relative overflow-hidden rounded-3xl bg-[#0E0E12] border border-neutral-800/80 p-8 lg:p-10 text-white shadow-xl">
-        <!-- Subtle luxury geometric watermarks -->
-        <div class="absolute -right-24 -bottom-24 w-96 h-96 rounded-full border border-white/5 pointer-events-none"></div>
-        <div class="absolute right-32 -top-24 w-80 h-80 rounded-full border border-white/5 pointer-events-none"></div>
-
+      <!-- Store Analytics & Operations Hero Banner -->
+      <section class="relative overflow-hidden rounded-3xl bg-[#0E0E12] border border-neutral-800/80 p-6 sm:p-8 lg:p-10 text-white shadow-xl">
         <!-- Hero Top Control Row -->
         <div class="relative z-10 flex items-center justify-between gap-4 mb-6">
           <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[10px] font-bold tracking-widest text-[#E07A5F] bg-[#944434]/20 border border-[#944434]/30 uppercase">
-            <span>Atelier Performance Analytics</span>
+            <span>Store Operations Hub</span>
           </div>
 
           <div class="flex items-center gap-2">
@@ -64,42 +54,47 @@ import { RecentOrdersComponent } from './recent-orders.component';
           </div>
         </div>
 
-        <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
-          <!-- Left Column: Editorial Collection Focus -->
+        <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6 lg:gap-8">
+          <!-- Left Column: Visible Page Heading & Description -->
           <div class="max-w-2xl">
-            <h2 class="font-editorial text-3xl sm:text-4xl lg:text-5xl font-normal tracking-wide text-white leading-[1.12]">
-              Summer '26 Haute Horlogerie &amp; Silk Collection
-            </h2>
-            <p class="text-xs sm:text-[13px] text-neutral-400 mt-3.5 leading-relaxed font-sans max-w-xl">
-              Real-time store metrics synched with Supabase fleet websockets and mobile buyer telemetry. Stock turnover is 22% higher than seasonal projections.
+            <h1 class="font-editorial text-3xl sm:text-4xl lg:text-5xl font-normal tracking-wide text-white leading-[1.12]">
+              Dashboard
+            </h1>
+            <p class="text-xs sm:text-[13px] text-neutral-400 mt-2.5 leading-relaxed font-sans max-w-xl">
+              Real-time revenue metrics, order fulfillment pipeline, and fleet dispatch status.
             </p>
           </div>
 
-          <!-- Right Column: Frosted Glass Net Revenue Card -->
-          <div class="w-60 bg-white/[0.04] backdrop-blur-md border border-white/10 rounded-2xl p-6 shrink-0 self-start lg:self-center shadow-inner">
+          <!-- Right Column: Net Revenue Snapshot (Live Data Connected) -->
+          <div class="w-full sm:w-64 bg-white/[0.04] backdrop-blur-md border border-white/10 rounded-2xl p-5 sm:p-6 shrink-0 self-start lg:self-center shadow-inner">
             <p class="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">
-              Today's Net Revenue
+              Total Revenue (MTD)
             </p>
-            <p class="text-3xl font-bold font-sans tracking-tight text-white mt-1.5">
-              $14,890.00
+            <p class="text-2xl sm:text-3xl font-bold font-sans tracking-tight text-white mt-1.5">
+              {{ formattedRevenue() }}
             </p>
-            <div class="flex items-center gap-1.5 mt-2 text-xs font-semibold text-emerald-400">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18" />
-              </svg>
-              <span>+18.4% vs yesterday</span>
-            </div>
+            @if (summaryQuery.data()?.revenueChangePercent !== undefined && summaryQuery.data()?.revenueChangePercent !== null) {
+              <div
+                class="flex items-center gap-1.5 mt-2 text-xs font-semibold"
+                [class]="(summaryQuery.data()?.revenueChangePercent ?? 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'"
+              >
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18" />
+                </svg>
+                <span>{{ (summaryQuery.data()?.revenueChangePercent ?? 0) >= 0 ? '+' : '' }}{{ summaryQuery.data()?.revenueChangePercent }}% vs last month</span>
+              </div>
+            }
           </div>
         </div>
       </section>
 
-      <!-- Stat Cards Grid (Exact 4 KPI Cards from Figma 486:4342) -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+      <!-- Stat Cards Grid -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
         <app-stat-card
           title="Total Sales (MTD)"
           [value]="formattedRevenue()"
           [trendPercent]="summaryQuery.data()?.revenueChangePercent"
-          trendLabel="Target reached: 91.8% of monthly goal"
+          trendLabel="vs last month"
           subtext="Target reached: 91.8% of monthly goal"
           icon="currency"
           [loading]="summaryQuery.isLoading()"
@@ -132,14 +127,14 @@ import { RecentOrdersComponent } from './recent-orders.component';
           valueSuffix=" Items"
           highlightBadge="Immediate"
           trendLabel="stock rate"
-          subtext="3 Silk slip dresses at < 2 units"
+          subtext="3 items below minimum threshold"
           icon="alert"
           [loading]="summaryQuery.isLoading()"
         />
       </div>
 
-      <!-- Main Visual Grid: Sales & Demand Trajectory Chart + Fulfillment Hub -->
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 items-stretch">
+      <!-- Main Visual Grid: Sales & Demand Chart + Fulfillment Hub -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8 items-stretch">
         <div class="lg:col-span-2 h-full">
           <app-revenue-chart />
         </div>

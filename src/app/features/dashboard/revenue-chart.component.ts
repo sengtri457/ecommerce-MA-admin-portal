@@ -16,7 +16,7 @@ import { AnalyticsApi } from '../../api/analytics.api';
         <div>
           <h2 class="text-base font-bold text-neutral-900 tracking-tight">Sales & Demand Trajectory</h2>
           <p class="text-xs text-neutral-500 mt-0.5">
-            Comparison of gross apparel sales vs accessories
+            Comparison of store revenue across categories
           </p>
         </div>
 
@@ -63,7 +63,7 @@ import { AnalyticsApi } from '../../api/analytics.api';
       <!-- Quick Metrics Strip -->
       <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-6 p-3.5 bg-neutral-50/80 rounded-xl border border-neutral-100">
         <div>
-          <p class="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Gross Trajectory</p>
+          <p class="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Total Revenue</p>
           <p class="text-lg font-bold text-neutral-900 mt-0.5 font-sans" data-testid="period-revenue">
             \${{ periodTotalRevenue() | number: '1.2-2' }}
           </p>
@@ -75,7 +75,7 @@ import { AnalyticsApi } from '../../api/analytics.api';
           </p>
         </div>
         <div class="col-span-2 sm:col-span-1">
-          <p class="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Avg Cart Velocity</p>
+          <p class="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Avg. Order Value</p>
           <p class="text-lg font-bold text-neutral-900 mt-0.5 font-sans" data-testid="avg-order-value">
             \${{ periodAvgOrderValue() | number: '1.2-2' }}
           </p>
@@ -85,7 +85,7 @@ import { AnalyticsApi } from '../../api/analytics.api';
       @if (revenueQuery.isLoading()) {
         <div class="h-80 flex flex-col items-center justify-center space-y-3 bg-neutral-50/40 rounded-xl animate-pulse" data-testid="chart-loading">
           <div class="w-8 h-8 rounded-full border-2 border-[#944434] border-t-transparent animate-spin"></div>
-          <span class="text-xs text-neutral-500 font-medium">Rendering atelier telemetry...</span>
+          <span class="text-xs text-neutral-500 font-medium">Loading sales trajectory...</span>
         </div>
       } @else if (revenueQuery.isError()) {
         <div class="h-80 flex flex-col items-center justify-center text-center p-6 bg-rose-50/50 rounded-xl border border-rose-100" data-testid="chart-error">

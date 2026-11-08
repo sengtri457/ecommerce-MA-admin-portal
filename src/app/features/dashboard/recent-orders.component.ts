@@ -88,7 +88,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
           class="inline-flex items-center gap-1.5 text-xs font-semibold text-neutral-800 hover:text-black transition-colors cursor-pointer"
           data-testid="view-all-orders-link"
         >
-          <span>View All 24 Pending Orders</span>
+          <span>View All Pending Orders</span>
           <svg class="w-3.5 h-3.5 text-neutral-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
           </svg>

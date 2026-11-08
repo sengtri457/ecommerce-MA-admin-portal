@@ -18,28 +18,28 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
         <div>
           <h1 class="text-2xl font-bold tracking-tight text-neutral-900">Customers</h1>
           <p class="text-sm text-neutral-500 mt-1">
-            Customer directory, lifetime order value, and purchasing patterns
+            Manage registered customers, view purchase history, and monitor customer lifetime value.
           </p>
         </div>
       </div>
 
       <!-- Quick Metrics -->
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div class="p-4 bg-white border border-neutral-200/90 rounded-xl shadow-xs">
-          <p class="text-xs font-medium text-neutral-500 uppercase">Registered Buyers</p>
-          <p class="text-xl font-bold text-neutral-900 mt-1" data-testid="total-customers-metric">
+        <div class="p-4 sm:p-5 bg-white border border-neutral-200/90 rounded-2xl shadow-xs transition-all duration-200 hover:shadow-md hover:border-neutral-300/80">
+          <p class="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">Registered Buyers</p>
+          <p class="text-2xl font-bold font-mono tracking-tight text-neutral-900 mt-1.5" data-testid="total-customers-metric">
             {{ customersQuery.data()?.totalElements ?? 0 }}
           </p>
         </div>
-        <div class="p-4 bg-white border border-neutral-200/90 rounded-xl shadow-xs">
-          <p class="text-xs font-medium text-neutral-500 uppercase">Aggregate Lifetime Spend</p>
-          <p class="text-xl font-bold text-emerald-600 mt-1" data-testid="total-spend-metric">
+        <div class="p-4 sm:p-5 bg-white border border-neutral-200/90 rounded-2xl shadow-xs transition-all duration-200 hover:shadow-md hover:border-neutral-300/80">
+          <p class="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">Aggregate Lifetime Spend</p>
+          <p class="text-2xl font-bold font-mono tracking-tight text-emerald-600 mt-1.5" data-testid="total-spend-metric">
             \${{ aggregateSpend() | number: '1.2-2' }}
           </p>
         </div>
-        <div class="p-4 bg-white border border-neutral-200/90 rounded-xl shadow-xs">
-          <p class="text-xs font-medium text-neutral-500 uppercase">Avg Spend per Customer</p>
-          <p class="text-xl font-bold text-neutral-800 mt-1" data-testid="avg-spend-metric">
+        <div class="p-4 sm:p-5 bg-white border border-neutral-200/90 rounded-2xl shadow-xs transition-all duration-200 hover:shadow-md hover:border-neutral-300/80">
+          <p class="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">Avg Spend per Customer</p>
+          <p class="text-2xl font-bold font-mono tracking-tight text-neutral-800 mt-1.5" data-testid="avg-spend-metric">
             \${{ avgSpendPerCustomer() | number: '1.2-2' }}
           </p>
         </div>
@@ -56,7 +56,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
             placeholder="Search by name, email, or phone..."
             [value]="searchQuery()"
             (input)="onSearchInput($event)"
-            class="w-full pl-8 pr-3 py-1.5 text-xs bg-neutral-50 border border-neutral-200 rounded-lg text-neutral-800 placeholder-neutral-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
+            class="w-full pl-8 pr-3 py-1.5 text-xs bg-neutral-50 border border-neutral-200 rounded-lg text-neutral-800 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#944434]/20 focus:border-[#944434]"
             data-testid="customer-search-input"
           />
         </div>
@@ -107,7 +107,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                             class="w-9 h-9 rounded-full object-cover border border-neutral-200"
                           />
                         } @else {
-                          <div class="w-9 h-9 rounded-full bg-primary-50 border border-primary-200 flex items-center justify-center font-bold text-primary-700 text-xs">
+                          <div class="w-9 h-9 rounded-full bg-[#FBF2EE] border border-[#FADAD6] flex items-center justify-center font-bold text-[#944434] text-xs shrink-0">
                             {{ cust.name.slice(0, 2).toUpperCase() }}
                           </div>
                         }
@@ -122,24 +122,24 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                       {{ cust.phone }}
                     </td>
 
-                    <td class="px-5 py-4">
-                      <span class="px-2 py-0.5 rounded-full font-semibold text-neutral-800 bg-neutral-100">
+                    <td class="px-5 py-4 whitespace-nowrap">
+                      <span class="px-2 py-0.5 rounded-full font-semibold text-neutral-800 bg-neutral-100 text-[11px]">
                         {{ cust.totalOrders }} orders
                       </span>
                     </td>
 
-                    <td class="px-5 py-4 font-bold text-neutral-900">
+                    <td class="px-5 py-4 font-bold font-mono text-neutral-900 whitespace-nowrap">
                       \${{ cust.lifetimeSpend | number: '1.2-2' }}
                     </td>
 
-                    <td class="px-5 py-4 text-neutral-500">
+                    <td class="px-5 py-4 text-neutral-500 whitespace-nowrap">
                       {{ cust.createdAt | date: 'mediumDate' }}
                     </td>
 
-                    <td class="px-5 py-4 text-right">
+                    <td class="px-5 py-4 text-right whitespace-nowrap">
                       <button
                         type="button"
-                        class="text-xs font-semibold text-primary-600 hover:text-primary-700 hover:underline cursor-pointer"
+                        class="text-xs font-semibold text-[#944434] hover:text-[#7E3729] hover:underline cursor-pointer transition-colors"
                         [attr.data-testid]="'view-customer-btn-' + cust.id"
                       >
                         View Profile &rarr;
@@ -168,6 +168,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                 (click)="closeDrawer()"
                 class="text-neutral-400 hover:text-neutral-600 p-1 cursor-pointer"
                 data-testid="close-drawer-btn"
+                aria-label="Close drawer"
               >
                 ✕
               </button>
@@ -177,7 +178,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
             <div class="p-6 flex-1 overflow-y-auto space-y-6">
               <!-- Customer Info Card -->
               <div class="flex items-center gap-4 p-4 bg-neutral-50 rounded-xl border border-neutral-100">
-                <div class="w-12 h-12 rounded-full bg-primary-100 border border-primary-200 flex items-center justify-center font-bold text-primary-700 text-sm">
+                <div class="w-12 h-12 rounded-full bg-[#FBF2EE] border border-[#FADAD6] flex items-center justify-center font-bold text-[#944434] text-sm shrink-0">
                   {{ cust.name.slice(0, 2).toUpperCase() }}
                 </div>
                 <div>
@@ -189,13 +190,13 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
 
               <!-- LTV Metrics -->
               <div class="grid grid-cols-2 gap-3">
-                <div class="p-3 bg-neutral-50/80 rounded-lg border border-neutral-100">
-                  <p class="text-[11px] font-medium text-neutral-500 uppercase">Total Orders</p>
-                  <p class="text-base font-bold text-neutral-900 mt-0.5">{{ cust.totalOrders }}</p>
+                <div class="p-3.5 bg-neutral-50/80 rounded-xl border border-neutral-100">
+                  <p class="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">Total Orders</p>
+                  <p class="text-lg font-bold font-mono text-neutral-900 mt-1">{{ cust.totalOrders }}</p>
                 </div>
-                <div class="p-3 bg-neutral-50/80 rounded-lg border border-neutral-100">
-                  <p class="text-[11px] font-medium text-neutral-500 uppercase">Lifetime Spend</p>
-                  <p class="text-base font-bold text-emerald-600 mt-0.5">\${{ cust.lifetimeSpend | number: '1.2-2' }}</p>
+                <div class="p-3.5 bg-neutral-50/80 rounded-xl border border-neutral-100">
+                  <p class="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">Lifetime Spend</p>
+                  <p class="text-lg font-bold font-mono text-emerald-600 mt-1">\${{ cust.lifetimeSpend | number: '1.2-2' }}</p>
                 </div>
               </div>
 
@@ -206,7 +207,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                   <button
                     type="button"
                     (click)="drillDownToOrders(cust)"
-                    class="text-xs font-semibold text-primary-600 hover:text-primary-700 hover:underline cursor-pointer"
+                    class="text-xs font-semibold text-[#944434] hover:text-[#7E3729] hover:underline cursor-pointer transition-colors"
                     data-testid="drilldown-orders-btn"
                   >
                     Search in Orders &rarr;
@@ -229,7 +230,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                           <p class="text-[11px] text-neutral-500">{{ ord.createdAt | date: 'shortDate' }}</p>
                         </div>
                         <div class="text-right flex items-center gap-2">
-                          <span class="text-xs font-semibold text-neutral-900">\${{ ord.totalAmount | number: '1.2-2' }}</span>
+                          <span class="text-xs font-semibold font-mono text-neutral-900">\${{ ord.totalAmount | number: '1.2-2' }}</span>
                           <app-status-badge [status]="ord.status" size="sm" />
                         </div>
                       </div>

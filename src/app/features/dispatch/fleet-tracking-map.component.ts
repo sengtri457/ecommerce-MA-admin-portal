@@ -25,7 +25,7 @@ mapboxgl.accessToken = environment.mapboxToken;
   imports: [CommonModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="relative w-full h-[calc(100vh-130px)] rounded-2xl overflow-hidden border border-neutral-800 shadow-xl bg-neutral-950">
+    <div class="relative w-full h-[calc(100dvh-15rem)] min-h-[480px] rounded-2xl overflow-hidden border border-neutral-800 shadow-xl bg-neutral-950">
       <!-- Map Container Canvas -->
       <div #mapContainer class="w-full h-full"></div>
 
