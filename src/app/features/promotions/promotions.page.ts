@@ -15,6 +15,7 @@ import {
 import { PromotionsApi } from '../../api/promotions.api';
 import { Promotion, DiscountType } from '../../models/promotion';
 import { INITIAL_MOCK_PROMOTIONS } from '../../core/mock/data/mock-promotions';
+import { ToastService } from '../../shared/toast/toast.service';
 
 @Component({
   selector: 'app-promotions-page',
@@ -233,6 +234,7 @@ import { INITIAL_MOCK_PROMOTIONS } from '../../core/mock/data/mock-promotions';
 export class PromotionsPage {
   private readonly promotionsApi = inject(PromotionsApi);
   private readonly qc = injectQueryClient();
+  private readonly toast = inject(ToastService);
 
   readonly showCreateModal = signal(false);
 
@@ -258,18 +260,30 @@ export class PromotionsPage {
 
   protected readonly toggleMutation = injectMutation(() => ({
     mutationFn: (id: string) => this.promotionsApi.toggleActive(id),
-    onSuccess: () => {
+    onSuccess: (updated) => {
       this.qc.invalidateQueries({ queryKey: ['promotions'] });
+      this.toast.success(
+        updated.isActive
+          ? `Coupon ${updated.code} is now ACTIVE.`
+          : `Coupon ${updated.code} is now PAUSED.`
+      );
+    },
+    onError: (err: any) => {
+      this.toast.error(err?.message || 'Failed to toggle coupon status.');
     },
   }));
 
   protected readonly createMutation = injectMutation(() => ({
     mutationFn: (data: Omit<Promotion, 'id' | 'usageCount' | 'createdAt'>) =>
       this.promotionsApi.create(data),
-    onSuccess: () => {
+    onSuccess: (created) => {
       this.qc.invalidateQueries({ queryKey: ['promotions'] });
       this.showCreateModal.set(false);
+      this.toast.success(`Coupon "${created.code}" created successfully.`);
       this.resetModalForm();
+    },
+    onError: (err: any) => {
+      this.toast.error(err?.message || 'Failed to create coupon.');
     },
   }));
 

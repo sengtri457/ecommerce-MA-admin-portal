@@ -15,6 +15,7 @@ import {
 import { ReviewsApi } from '../../api/reviews.api';
 import { ProductReview, ReviewStatus } from '../../models/review';
 import { INITIAL_MOCK_REVIEWS } from '../../core/mock/data/mock-reviews';
+import { ToastService } from '../../shared/toast/toast.service';
 
 @Component({
   selector: 'app-reviews-page',
@@ -171,6 +172,7 @@ import { INITIAL_MOCK_REVIEWS } from '../../core/mock/data/mock-reviews';
 export class ReviewsPage {
   private readonly reviewsApi = inject(ReviewsApi);
   private readonly qc = injectQueryClient();
+  private readonly toast = inject(ToastService);
 
   readonly selectedFilter = signal<ReviewStatus | 'ALL'>('ALL');
 
@@ -211,8 +213,12 @@ export class ReviewsPage {
   protected readonly moderateMutation = injectMutation(() => ({
     mutationFn: (v: { id: string; status: ReviewStatus }) =>
       this.reviewsApi.moderate(v.id, v.status),
-    onSuccess: () => {
+    onSuccess: (updated) => {
       this.qc.invalidateQueries({ queryKey: ['reviews'] });
+      this.toast.success(`Review #${updated.id.slice(-4)} marked as ${updated.status}.`);
+    },
+    onError: (err: any) => {
+      this.toast.error(err?.message || 'Failed to moderate review.');
     },
   }));
 

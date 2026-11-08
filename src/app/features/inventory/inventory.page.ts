@@ -5,6 +5,9 @@ import { RouterLink } from '@angular/router';
 import { injectQuery, injectQueryClient } from '@tanstack/angular-query-experimental';
 import { CatalogApi } from '../../api/catalog.api';
 import { ProductVariant } from '../../models/product';
+import { INITIAL_MOCK_PRODUCTS } from '../../core/mock/data/mock-products';
+import { CopyButtonComponent } from '../../shared/copy-button/copy-button.component';
+import { ToastService } from '../../shared/toast/toast.service';
 
 interface StockRow {
   productTitle: string;
@@ -14,7 +17,7 @@ interface StockRow {
 @Component({
   selector: 'app-inventory-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, CopyButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="space-y-6">
@@ -101,7 +104,7 @@ interface StockRow {
           </svg>
           <input
             type="text"
-            placeholder="Search SKU or product title..."
+            placeholder="Search SKU, product or color..."
             [ngModel]="searchQuery()"
             (ngModelChange)="searchQuery.set($event)"
             class="w-full pl-8 pr-3 py-1.5 text-xs bg-neutral-50 border border-neutral-200 rounded-lg text-neutral-800 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#944434]/20 focus:border-[#944434]"
@@ -109,12 +112,25 @@ interface StockRow {
         </div>
       </div>
 
-      <!-- Inventory Table -->
-      <div class="bg-white border border-neutral-200/90 rounded-xl shadow-xs overflow-hidden">
+      <!-- Stock Table -->
+      <div class="bg-white border border-neutral-200/90 rounded-2xl shadow-xs overflow-hidden">
         @if (productsQuery.isLoading()) {
           <div class="p-8 space-y-4 animate-pulse">
             @for (i of [1, 2, 3, 4]; track i) {
               <div class="h-12 bg-neutral-100 rounded-lg"></div>
+            }
+          </div>
+        } @else if (filteredStockRows().length === 0) {
+          <div class="p-12 text-center text-sm text-neutral-500">
+            <p>No inventory variants match your selected filter.</p>
+            @if (searchQuery() || stockFilter() !== 'ALL') {
+              <button
+                type="button"
+                (click)="searchQuery.set(''); stockFilter.set('ALL')"
+                class="mt-3 px-3 py-1.5 text-xs font-semibold text-neutral-700 bg-neutral-100 hover:bg-neutral-200 rounded-lg cursor-pointer transition-colors"
+              >
+                Reset Stock Filters
+              </button>
             }
           </div>
         } @else {
@@ -123,10 +139,10 @@ interface StockRow {
               <thead class="bg-neutral-50 border-b border-neutral-200 text-neutral-500 uppercase font-semibold">
                 <tr>
                   <th class="px-5 py-3.5">Product & SKU</th>
-                  <th class="px-5 py-3.5">Color / Variant</th>
+                  <th class="px-5 py-3.5">Color Swatch</th>
                   <th class="px-5 py-3.5">Size</th>
-                  <th class="px-5 py-3.5">Stock Available</th>
-                  <th class="px-5 py-3.5">Status</th>
+                  <th class="px-5 py-3.5">Quantity</th>
+                  <th class="px-5 py-3.5">Stock Status</th>
                   <th class="px-5 py-3.5 text-right">Quick Update</th>
                 </tr>
               </thead>
@@ -136,7 +152,9 @@ interface StockRow {
                     <td class="px-5 py-4">
                       <div>
                         <p class="font-semibold text-neutral-900 text-xs">{{ row.productTitle }}</p>
-                        <p class="text-[11px] font-mono text-neutral-500">{{ row.variant.sku }}</p>
+                        <div class="mt-0.5">
+                          <app-copy-button [text]="row.variant.sku" label="SKU" />
+                        </div>
                       </div>
                     </td>
 
@@ -169,7 +187,7 @@ interface StockRow {
                         </span>
                       } @else {
                         <span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          Adequate
+                          In Stock
                         </span>
                       }
                     </td>
@@ -188,10 +206,18 @@ interface StockRow {
                         <button
                           type="button"
                           (click)="adjustStock(row.variant, 5)"
-                          class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-neutral-900 hover:bg-neutral-800 text-white cursor-pointer transition-colors shadow-2xs"
-                          title="Restock +5 units"
+                          class="px-2.5 py-1 rounded-lg border border-neutral-300 bg-white hover:bg-neutral-100 text-neutral-700 font-semibold cursor-pointer transition-colors"
+                          title="Add 5 units"
                         >
-                          +5 Restock
+                          +5
+                        </button>
+                        <button
+                          type="button"
+                          (click)="adjustStock(row.variant, 20)"
+                          class="px-2.5 py-1 rounded-lg border border-neutral-300 bg-white hover:bg-neutral-100 text-neutral-700 font-semibold cursor-pointer transition-colors"
+                          title="Add 20 units"
+                        >
+                          +20
                         </button>
                       </div>
                     </td>
@@ -208,17 +234,18 @@ interface StockRow {
 export class InventoryPage {
   private readonly catalogApi = inject(CatalogApi);
   private readonly qc = injectQueryClient();
+  private readonly toast = inject(ToastService);
 
-  readonly searchQuery = signal<string>('');
+  readonly searchQuery = signal('');
   readonly stockFilter = signal<'ALL' | 'LOW' | 'OUT'>('ALL');
 
-  readonly productsQuery = injectQuery(() => ({
+  protected readonly productsQuery = injectQuery(() => ({
     queryKey: ['admin', 'inventory', 'products'],
-    queryFn: () => this.catalogApi.list({ page: 0, size: 50 }),
+    queryFn: () => this.catalogApi.list({ size: 100 }),
   }));
 
   readonly stockRows = computed<StockRow[]>(() => {
-    const products = this.productsQuery.data()?.content ?? [];
+    const products = this.productsQuery.data()?.content ?? INITIAL_MOCK_PRODUCTS;
     const rows: StockRow[] = [];
     for (const p of products) {
       for (const v of p.variants) {
@@ -261,5 +288,6 @@ export class InventoryPage {
     await this.catalogApi.updateVariantStock(variant.id, nextVal);
     this.qc.invalidateQueries({ queryKey: ['admin', 'inventory', 'products'] });
     this.qc.invalidateQueries({ queryKey: ['admin', 'products'] });
+    this.toast.info(`SKU ${variant.sku} stock updated to ${nextVal} units.`);
   }
 }

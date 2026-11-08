@@ -27,6 +27,7 @@ import { Product, ProductVariant } from '../../models/product';
 import { Department, Category, Subcategory } from '../../models/taxonomy';
 import { INITIAL_MOCK_TAXONOMY } from '../../core/mock/data/mock-taxonomy';
 import { ImageUploadComponent } from '../../shared/image-upload/image-upload.component';
+import { ToastService } from '../../shared/toast/toast.service';
 
 @Component({
   selector: 'app-product-editor-page',
@@ -369,6 +370,7 @@ export class ProductEditorPage {
   private readonly taxonomyApi = inject(TaxonomyApi);
   private readonly router = inject(Router);
   private readonly qc = injectQueryClient();
+  private readonly toast = inject(ToastService);
 
   // Route input parameter
   readonly id = input<string | undefined>();
@@ -426,9 +428,13 @@ export class ProductEditorPage {
   protected readonly createMutation = injectMutation(() => ({
     mutationFn: (data: Omit<Product, 'id' | 'createdAt' | 'updatedAt'>) =>
       this.api.create(data),
-    onSuccess: () => {
+    onSuccess: (prod) => {
       this.qc.invalidateQueries({ queryKey: ['products'] });
+      this.toast.success(`Product "${prod.title}" published successfully.`);
       this.router.navigate(['/products']);
+    },
+    onError: (err: any) => {
+      this.toast.error(err?.message || 'Failed to publish product.');
     },
   }));
 
@@ -436,9 +442,13 @@ export class ProductEditorPage {
   protected readonly updateMutation = injectMutation(() => ({
     mutationFn: (data: Partial<Product>) =>
       this.api.update(this.id()!, data),
-    onSuccess: () => {
+    onSuccess: (prod) => {
       this.qc.invalidateQueries({ queryKey: ['products'] });
+      this.toast.success(`Product "${prod.title}" updated successfully.`);
       this.router.navigate(['/products']);
+    },
+    onError: (err: any) => {
+      this.toast.error(err?.message || 'Failed to update product.');
     },
   }));
 

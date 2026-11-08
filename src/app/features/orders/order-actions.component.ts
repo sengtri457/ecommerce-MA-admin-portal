@@ -22,6 +22,7 @@ import {
 import { CourierSuggestion } from '../../models/courier';
 import { OrdersApi } from '../../api/orders.api';
 import { ConfirmDialogService } from '../../shared/confirm-dialog/confirm-dialog.service';
+import { ToastService } from '../../shared/toast/toast.service';
 
 @Component({
   selector: 'app-order-actions',
@@ -260,6 +261,7 @@ export class OrderActionsComponent {
   private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly qc = injectQueryClient();
   private readonly router = inject(Router);
+  private readonly toast = inject(ToastService);
 
   readonly order = input.required<Order>();
   readonly statusChanged = output<{ id: string; status: OrderStatus }>();
@@ -281,6 +283,10 @@ export class OrderActionsComponent {
     onSuccess: (updated) => {
       this.qc.invalidateQueries({ queryKey: ['orders'] });
       this.statusChanged.emit({ id: updated.id, status: updated.status });
+      this.toast.success(`Order #${this.order().orderNumber} status changed to ${updated.status}`);
+    },
+    onError: (err: any) => {
+      this.toast.error(err?.message || 'Failed to update order status');
     },
   }));
 
@@ -291,7 +297,11 @@ export class OrderActionsComponent {
     onSuccess: (updated) => {
       this.qc.invalidateQueries({ queryKey: ['orders'] });
       this.statusChanged.emit({ id: updated.id, status: updated.status });
+      this.toast.success(`Courier assigned to Order #${this.order().orderNumber}`);
       this.closeCourierPicker();
+    },
+    onError: (err: any) => {
+      this.toast.error(err?.message || 'Failed to assign courier');
     },
   }));
 

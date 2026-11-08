@@ -16,6 +16,7 @@ import {
 import { TaxonomyApi } from '../../api/taxonomy.api';
 import { Department, Category, Subcategory } from '../../models/taxonomy';
 import { INITIAL_MOCK_TAXONOMY } from '../../core/mock/data/mock-taxonomy';
+import { ToastService } from '../../shared/toast/toast.service';
 
 interface DisplayCategory {
   id: string;
@@ -313,6 +314,7 @@ interface DisplayCategory {
 export class CategoriesPage {
   private readonly taxonomyApi = inject(TaxonomyApi);
   private readonly qc = injectQueryClient();
+  private readonly toast = inject(ToastService);
 
   readonly searchQuery = signal<string>('');
   readonly showAddModal = signal<boolean>(false);
@@ -374,19 +376,27 @@ export class CategoriesPage {
   protected readonly createCategoryMutation = injectMutation(() => ({
     mutationFn: (v: { deptId: string; name: string }) =>
       this.taxonomyApi.createCategory(v.deptId, v.name),
-    onSuccess: () => {
+    onSuccess: (cat) => {
       this.qc.invalidateQueries({ queryKey: ['taxonomy-tree'] });
       this.showAddModal.set(false);
+      this.toast.success(`Category "${cat.name}" added to catalog.`);
+    },
+    onError: (err: any) => {
+      this.toast.error(err?.message || 'Failed to create category.');
     },
   }));
 
   protected readonly createSubcategoryMutation = injectMutation(() => ({
     mutationFn: (v: { catId: string; name: string }) =>
       this.taxonomyApi.createSubcategory(v.catId, v.name),
-    onSuccess: () => {
+    onSuccess: (sub) => {
       this.qc.invalidateQueries({ queryKey: ['taxonomy-tree'] });
       this.showAddSubModal.set(false);
       this.newSubName = '';
+      this.toast.success(`Subcategory "${sub.name}" created.`);
+    },
+    onError: (err: any) => {
+      this.toast.error(err?.message || 'Failed to create subcategory.');
     },
   }));
 
