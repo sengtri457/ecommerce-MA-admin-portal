@@ -37,6 +37,14 @@ export const routes: Routes = [
         loadComponent: () => import('./features/products/product-editor.page').then((m) => m.ProductEditorPage),
       },
       {
+        path: 'categories',
+        loadComponent: () => import('./features/categories/categories.page').then((m) => m.CategoriesPage),
+      },
+      {
+        path: 'inventory',
+        loadComponent: () => import('./features/inventory/inventory.page').then((m) => m.InventoryPage),
+      },
+      {
         path: 'orders',
         loadComponent: () => import('./features/orders/orders.page').then((m) => m.OrdersPage),
       },
@@ -51,6 +59,14 @@ export const routes: Routes = [
       {
         path: 'customers',
         loadComponent: () => import('./features/customers/customers.page').then((m) => m.CustomersPage),
+      },
+      {
+        path: 'promotions',
+        loadComponent: () => import('./features/promotions/promotions.page').then((m) => m.PromotionsPage),
+      },
+      {
+        path: 'reviews',
+        loadComponent: () => import('./features/reviews/reviews.page').then((m) => m.ReviewsPage),
       },
       {
         path: 'settings',

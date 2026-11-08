@@ -57,7 +57,7 @@ import { RecentOrdersComponent } from './recent-orders.component';
         <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6 lg:gap-8">
           <!-- Left Column: Visible Page Heading & Description -->
           <div class="max-w-2xl">
-            <h1 class="font-editorial text-3xl sm:text-4xl lg:text-5xl font-normal tracking-wide text-white leading-[1.12]">
+            <h1 class="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-white">
               Dashboard
             </h1>
             <p class="text-xs sm:text-[13px] text-neutral-400 mt-2.5 leading-relaxed font-sans max-w-xl">
