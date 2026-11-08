@@ -21,11 +21,17 @@ import { HeaderComponent } from './header.component';
       <!-- Fixed Full-Height Sidebar (100vh) -->
       <app-admin-sidebar
         [isOpen]="sidebarOpen()"
+        [isCollapsed]="sidebarCollapsed()"
         (closeSidebar)="sidebarOpen.set(false)"
+        (toggleCollapse)="sidebarCollapsed.update(v => !v)"
       />
 
-      <!-- Main workspace: offset by 256px (w-64) for the fixed sidebar on lg screens -->
-      <div class="lg:pl-64 flex flex-col min-h-screen min-w-0">
+      <!-- Main workspace: smoothly adjusts padding based on sidebarCollapsed state -->
+      <div
+        class="transition-all duration-300 ease-in-out flex flex-col min-h-screen min-w-0"
+        [class.lg:pl-64]="!sidebarCollapsed()"
+        [class.lg:pl-20]="sidebarCollapsed()"
+      >
         <app-header (toggleSidebar)="sidebarOpen.update(v => !v)" />
 
         <main class="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto min-w-0">
@@ -37,4 +43,5 @@ import { HeaderComponent } from './header.component';
 })
 export class AdminShellComponent {
   protected readonly sidebarOpen = signal(false);
+  protected readonly sidebarCollapsed = signal(false);
 }

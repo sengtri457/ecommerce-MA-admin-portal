@@ -11,12 +11,12 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
   imports: [CommonModule, RouterLink, StatusBadgeComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="p-6 bg-white border border-neutral-200/80 rounded-2xl shadow-xs flex flex-col justify-between h-full">
+    <div class="p-5 sm:p-6 bg-white border border-neutral-200/80 rounded-2xl shadow-xs flex flex-col justify-between h-full">
       <div>
-        <!-- Card Header with Figma 'Action Needed' Badge -->
+        <!-- Card Header with Action Needed Badge -->
         <div class="flex items-center justify-between mb-1">
           <h2 class="text-base font-bold text-neutral-900 tracking-tight">Fulfillment Hub</h2>
-          <span class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-[#FEF7ED] text-[#B45309] border border-[#FDE68A]/60">
+          <span class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-[#FEF7ED] text-[#B45309] border border-[#FDE68A]/60 shrink-0">
             Action Needed
           </span>
         </div>
@@ -45,36 +45,46 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
             All orders dispatched! No pending orders awaiting courier.
           </div>
         } @else {
-          <!-- Order Queue Cards matching Figma -->
+          <!-- Order Queue Cards with bulletproof multi-tier layout -->
           <div class="space-y-3">
             @for (order of ordersQuery.data()?.content; track order.id) {
               <div
-                class="p-3.5 bg-neutral-50/60 hover:bg-neutral-50 border border-neutral-200/60 hover:border-neutral-300 rounded-xl transition-all flex items-center justify-between gap-3"
+                class="p-3.5 bg-neutral-50/70 hover:bg-neutral-50/90 border border-neutral-200/70 hover:border-neutral-300 rounded-xl transition-all space-y-2.5"
                 [attr.data-testid]="'recent-order-row-' + order.id"
               >
-                <div class="min-w-0 flex-1">
-                  <div class="flex items-center gap-2">
-                    <span class="text-xs font-bold text-neutral-900 font-mono tracking-tight">
+                <!-- Top Header: Order Number (Nowrap) + Status Badge -->
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="text-xs font-bold text-neutral-900 font-mono tracking-tight whitespace-nowrap">
                       #{{ order.orderNumber }}
                     </span>
-                    <span class="px-1.5 py-0.5 text-xs font-semibold text-neutral-900">
-                      \${{ order.totalAmount | number: '1.2-2' }}
-                    </span>
-                    <app-status-badge [status]="order.status" size="sm" />
                   </div>
-                  <p class="text-[11px] text-neutral-600 truncate mt-1 font-medium">
-                    {{ order.customerName }} &bull; {{ order.deliveryAddress || 'Phnom Penh Flagship Hub' }}
-                  </p>
+                  <app-status-badge [status]="order.status" size="sm" class="shrink-0" />
                 </div>
 
-                <!-- Instant Dispatch Action Button -->
-                <button
-                  type="button"
-                  (click)="quickDispatch(order.id)"
-                  class="px-3 py-1.5 text-xs font-semibold text-white bg-[#0E0E12] hover:bg-neutral-800 rounded-lg shadow-2xs transition-all cursor-pointer shrink-0"
-                >
-                  Dispatch
-                </button>
+                <!-- Customer Details -->
+                <p class="text-[11px] text-neutral-600 truncate font-medium">
+                  {{ order.customerName }} &bull; {{ order.deliveryAddress || 'Phnom Penh Flagship Hub' }}
+                </p>
+
+                <!-- Bottom Footer: Price + Quick Dispatch Action Button -->
+                <div class="pt-2 border-t border-neutral-200/50 flex items-center justify-between gap-2">
+                  <div class="flex items-baseline gap-1">
+                    <span class="text-[10px] font-semibold text-neutral-400 uppercase tracking-wider">Total</span>
+                    <span class="text-xs font-bold font-mono text-neutral-900 whitespace-nowrap">
+                      \${{ order.totalAmount | number: '1.2-2' }}
+                    </span>
+                  </div>
+
+                  <!-- Instant Dispatch Action Button -->
+                  <button
+                    type="button"
+                    (click)="quickDispatch(order.id)"
+                    class="px-3 py-1.5 text-xs font-semibold text-white bg-[#0E0E12] hover:bg-neutral-800 rounded-lg shadow-2xs transition-all cursor-pointer shrink-0"
+                  >
+                    Dispatch
+                  </button>
+                </div>
               </div>
             }
           </div>
