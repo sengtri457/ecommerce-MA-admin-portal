@@ -3,7 +3,8 @@ import { CommonModule } from '@angular/common';
 import { injectQuery } from '@tanstack/angular-query-experimental';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import type { EChartsOption } from 'echarts';
-import { AnalyticsApi } from '../../api/analytics.api';
+import { AnalyticsApi, DEFAULT_ANALYTICS_TIMEZONE } from '../../api/analytics.api';
+import { AnalyticsRange } from '../../models/analytics';
 
 @Component({
   selector: 'app-revenue-chart',
@@ -11,12 +12,12 @@ import { AnalyticsApi } from '../../api/analytics.api';
   imports: [CommonModule, NgxEchartsDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="p-6 bg-white border border-neutral-200/80 rounded-2xl shadow-xs">
+    <div class="p-6 bg-white border border-neutral-200/80 rounded-2xl shadow-xs h-full flex flex-col">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <h2 class="text-base font-bold text-neutral-900 tracking-tight">Sales & Demand Trajectory</h2>
+          <h2 class="text-base font-bold text-neutral-900 tracking-tight">Sales Trajectory</h2>
           <p class="text-xs text-neutral-500 mt-0.5">
-            Comparison of store revenue across categories
+            Recognized daily gross sales ({{ timezoneLabel() }}) &bull; COD orders counted on delivery
           </p>
         </div>
 
@@ -31,7 +32,7 @@ import { AnalyticsApi } from '../../api/analytics.api';
             class="px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer hover:text-neutral-900"
             data-testid="range-7d-btn"
           >
-            Daily
+            7 Days
           </button>
           <button
             type="button"
@@ -43,7 +44,7 @@ import { AnalyticsApi } from '../../api/analytics.api';
             class="px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer hover:text-neutral-900"
             data-testid="range-30d-btn"
           >
-            Weekly
+            30 Days
           </button>
           <button
             type="button"
@@ -55,29 +56,35 @@ import { AnalyticsApi } from '../../api/analytics.api';
             class="px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer hover:text-neutral-900"
             data-testid="range-90d-btn"
           >
-            Monthly
+            90 Days
           </button>
         </div>
       </div>
 
       <!-- Quick Metrics Strip -->
-      <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-6 p-3.5 bg-neutral-50/80 rounded-xl border border-neutral-100">
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6 p-3.5 bg-neutral-50/80 rounded-xl border border-neutral-100">
         <div>
-          <p class="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Total Revenue</p>
+          <p class="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Gross Sales</p>
           <p class="text-lg font-bold text-neutral-900 mt-0.5 font-sans" data-testid="period-revenue">
-            \${{ periodTotalRevenue() | number: '1.2-2' }}
+            \${{ grossSales() | number: '1.2-2' }}
           </p>
         </div>
         <div>
-          <p class="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Completed Orders</p>
-          <p class="text-lg font-bold text-neutral-900 mt-0.5 font-sans" data-testid="period-orders">
-            {{ periodTotalOrders() | number }}
+          <p class="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Net Sales</p>
+          <p class="text-lg font-bold text-neutral-900 mt-0.5 font-sans" data-testid="period-net-sales">
+            \${{ netSales() | number: '1.2-2' }}
           </p>
         </div>
-        <div class="col-span-2 sm:col-span-1">
+        <div>
+          <p class="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Paid Orders</p>
+          <p class="text-lg font-bold text-neutral-900 mt-0.5 font-sans" data-testid="period-orders">
+            {{ paidOrders() | number }}
+          </p>
+        </div>
+        <div>
           <p class="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Avg. Order Value</p>
           <p class="text-lg font-bold text-neutral-900 mt-0.5 font-sans" data-testid="avg-order-value">
-            \${{ periodAvgOrderValue() | number: '1.2-2' }}
+            \${{ averageOrderValue() | number: '1.2-2' }}
           </p>
         </div>
       </div>
@@ -85,14 +92,15 @@ import { AnalyticsApi } from '../../api/analytics.api';
       @if (revenueQuery.isLoading()) {
         <div class="h-80 flex flex-col items-center justify-center space-y-3 bg-neutral-50/40 rounded-xl animate-pulse" data-testid="chart-loading">
           <div class="w-8 h-8 rounded-full border-2 border-[#944434] border-t-transparent animate-spin"></div>
-          <span class="text-xs text-neutral-500 font-medium">Loading sales trajectory...</span>
+          <span class="text-xs text-neutral-500 font-medium">Loading sales analytics...</span>
         </div>
       } @else if (revenueQuery.isError()) {
         <div class="h-80 flex flex-col items-center justify-center text-center p-6 bg-rose-50/50 rounded-xl border border-rose-100" data-testid="chart-error">
           <svg class="w-8 h-8 text-rose-500 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
           </svg>
-          <p class="text-sm font-semibold text-rose-900">Failed to load revenue trajectory</p>
+          <p class="text-sm font-semibold text-rose-900">Failed to load sales analytics</p>
+          <p class="text-xs text-rose-700 mt-1">{{ errorMessage() }}</p>
           <button
             type="button"
             (click)="revenueQuery.refetch()"
@@ -100,6 +108,13 @@ import { AnalyticsApi } from '../../api/analytics.api';
           >
             Retry
           </button>
+        </div>
+      } @else if (isEmpty()) {
+        <div class="h-80 flex flex-col items-center justify-center text-center p-6 bg-neutral-50/60 rounded-xl border border-neutral-100" data-testid="chart-empty">
+          <p class="text-sm font-semibold text-neutral-700">No recognized sales in this period</p>
+          <p class="text-xs text-neutral-400 mt-1">
+            Paid orders and delivered COD orders within the selected window will appear here.
+          </p>
         </div>
       } @else {
         <div class="w-full h-80" data-testid="chart-container">
@@ -111,16 +126,16 @@ import { AnalyticsApi } from '../../api/analytics.api';
           ></div>
         </div>
 
-        <!-- Custom Figma Legend -->
-        <div class="flex flex-wrap items-center justify-center gap-6 mt-4 pt-3 border-t border-neutral-100 text-xs text-neutral-600">
+        <div class="flex flex-wrap items-center justify-between gap-4 mt-4 pt-3 border-t border-neutral-100 text-xs text-neutral-600">
           <div class="flex items-center gap-2">
             <span class="w-2.5 h-2.5 rounded-full bg-[#944434]"></span>
-            <span class="font-medium">High-Fashion Apparel (Silk, Linen, Wool)</span>
+            <span class="font-medium">Daily Gross Sales (USD)</span>
           </div>
-          <div class="flex items-center gap-2">
-            <span class="w-4 h-0.5 border-b-2 border-dashed border-neutral-700"></span>
-            <span class="font-medium">Leather Goods &amp; Accessories</span>
-          </div>
+          @if (revenueQuery.data(); as data) {
+            <span class="text-[11px] text-neutral-400">
+              Window: {{ data.from }} to {{ data.to }}
+            </span>
+          }
         </div>
       }
     </div>
@@ -129,52 +144,54 @@ import { AnalyticsApi } from '../../api/analytics.api';
 export class RevenueChartComponent {
   private readonly analyticsApi = inject(AnalyticsApi);
 
-  readonly range = signal<'7d' | '30d' | '90d'>('30d');
+  readonly range = signal<AnalyticsRange>('30d');
 
   readonly revenueQuery = injectQuery(() => ({
-    queryKey: ['admin', 'analytics', 'revenue', this.range()],
-    queryFn: () => this.analyticsApi.getRevenueSeries(this.range()),
+    queryKey: ['admin', 'analytics', 'sales', this.range()],
+    queryFn: () => this.analyticsApi.getSalesAnalytics(this.range()),
   }));
 
-  setRange(r: '7d' | '30d' | '90d'): void {
+  setRange(r: AnalyticsRange): void {
     this.range.set(r);
   }
 
-  readonly periodTotalRevenue = computed(() => {
-    const points = this.revenueQuery.data()?.points ?? [];
-    return points.reduce((acc, p) => acc + p.revenue, 0);
+  readonly grossSales = computed(() => this.revenueQuery.data()?.grossSales ?? 0);
+  readonly netSales = computed(() => this.revenueQuery.data()?.netSales ?? 0);
+  readonly paidOrders = computed(() => this.revenueQuery.data()?.paidOrders ?? 0);
+  readonly averageOrderValue = computed(() => this.revenueQuery.data()?.averageOrderValue ?? 0);
+  readonly timezoneLabel = computed(
+    () => this.revenueQuery.data()?.timezone || DEFAULT_ANALYTICS_TIMEZONE,
+  );
+
+  readonly isEmpty = computed(() => {
+    const data = this.revenueQuery.data();
+    if (!data) return false;
+    const points = data.dailySales ?? [];
+    return (
+      points.length === 0 ||
+      points.every((p) => p.grossSales === 0 && p.paidOrderCount === 0)
+    );
   });
 
-  readonly periodTotalOrders = computed(() => {
-    const points = this.revenueQuery.data()?.points ?? [];
-    return points.reduce((acc, p) => acc + p.orderCount, 0);
-  });
-
-  readonly periodAvgOrderValue = computed(() => {
-    const orders = this.periodTotalOrders();
-    const rev = this.periodTotalRevenue();
-    return orders > 0 ? rev / orders : 0;
+  readonly errorMessage = computed(() => {
+    const err = this.revenueQuery.error();
+    return err instanceof Error && err.message ? err.message : 'Unexpected server error.';
   });
 
   readonly chartOptions = computed<EChartsOption>(() => {
-    const points = this.revenueQuery.data()?.points ?? [];
+    const points = this.revenueQuery.data()?.dailySales ?? [];
     const dates = points.map((p) => {
       const parts = p.date.split('-');
-      if (parts.length === 3) {
-        return `${parts[1]}/${parts[2]}`;
-      }
-      return p.date;
+      return parts.length === 3 ? `${parts[1]}/${parts[2]}` : p.date;
     });
-    const revenues = points.map((p) => p.revenue);
-    // Baseline secondary trajectory for leather goods/accessories (scaled ratio from points)
-    const secondaryData = points.map((p) => Math.round(p.revenue * 0.42));
+    const grossSeries = points.map((p) => p.grossSales);
 
     return {
       grid: {
         top: 20,
         right: 16,
         bottom: 24,
-        left: 48,
+        left: 52,
       },
       tooltip: {
         trigger: 'axis',
@@ -184,24 +201,20 @@ export class RevenueChartComponent {
           color: '#F8FAFC',
           fontSize: 12,
         },
-        formatter: (params: any) => {
+        formatter: (params: unknown) => {
           if (!Array.isArray(params) || params.length === 0) return '';
-          const idx = params[0].dataIndex;
+          const idx = (params[0] as { dataIndex?: number }).dataIndex ?? -1;
           const point = points[idx];
           if (!point) return '';
           return `
             <div style="font-weight:600;margin-bottom:6px;font-size:11px;color:#A1A1AA;">${point.date}</div>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;">
-              <span style="color:#E4E4E7;">High-Fashion Apparel:</span>
-              <span style="font-weight:700;color:#E07A5F;">$${point.revenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+              <span style="color:#E4E4E7;">Gross Sales:</span>
+              <span style="font-weight:700;color:#E07A5F;">$${point.grossSales.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
             </div>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:3px;">
-              <span style="color:#A1A1AA;">Leather Goods:</span>
-              <span style="font-weight:600;color:#CBD5E1;">$${(point.revenue * 0.42).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-            </div>
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:3px;">
-              <span style="color:#A1A1AA;">Orders:</span>
-              <span style="font-weight:600;color:#F4F4F5;">${point.orderCount}</span>
+              <span style="color:#A1A1AA;">Paid Orders:</span>
+              <span style="font-weight:600;color:#F4F4F5;">${point.paidOrderCount}</span>
             </div>
           `;
         },
@@ -242,9 +255,9 @@ export class RevenueChartComponent {
       },
       series: [
         {
-          name: 'High-Fashion Apparel',
+          name: 'Daily Gross Sales',
           type: 'line',
-          smooth: 0.4,
+          smooth: 0.35,
           showSymbol: false,
           symbol: 'circle',
           symbolSize: 6,
@@ -269,24 +282,7 @@ export class RevenueChartComponent {
               ],
             },
           },
-          data: revenues,
-        },
-        {
-          name: 'Leather Goods & Accessories',
-          type: 'line',
-          smooth: 0.4,
-          showSymbol: false,
-          symbol: 'circle',
-          symbolSize: 4,
-          itemStyle: {
-            color: '#475569',
-          },
-          lineStyle: {
-            width: 2,
-            type: 'dashed',
-            color: '#475569',
-          },
-          data: secondaryData,
+          data: grossSeries,
         },
       ],
     };

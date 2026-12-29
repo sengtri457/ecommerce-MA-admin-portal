@@ -1,16 +1,53 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { Observable, firstValueFrom, fromEvent, takeUntil } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { Order, OrderStatus } from '../models/order';
-import { CourierSuggestion } from '../models/courier';
+import {
+  buildHttpParams,
+  normalizePaginationResponse,
+  unwrapSuccessResponse,
+} from '../core/http/api-adapter';
+import {
+  BackendPaginationResponse,
+  BackendSuccessResponse,
+} from '../core/http/api-response.model';
+import {
+  AdminPaymentDetail,
+  OrderActionNoteRequest,
+  OrderDetail,
+  OrderListParams,
+  OrderStatus,
+  OrderSummary,
+} from '../models/order';
 import { PagedResponse } from '../models/pagination';
 
-export interface OrderListParams {
-  status?: OrderStatus | 'ALL' | null;
-  page?: number;
-  size?: number;
-  search?: string | null;
+export type { OrderListParams } from '../models/order';
+
+const ORDER_TRANSITION_ENDPOINTS: Partial<Record<OrderStatus, string>> = {
+  PROCESSING: 'process',
+  READY_FOR_PICKUP: 'ready-for-pickup',
+  DISPATCHED: 'dispatch',
+  OUT_FOR_DELIVERY: 'out-for-delivery',
+  DELIVERED: 'deliver',
+  CANCELLED: 'cancel',
+  REFUNDED: 'refund',
+};
+
+function toAbortablePromise<T>(obs$: Observable<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) {
+    return firstValueFrom(obs$);
+  }
+  if (signal.aborted) {
+    const err = new Error('Request aborted');
+    err.name = 'AbortError';
+    return Promise.reject(err);
+  }
+  return firstValueFrom(obs$.pipe(takeUntil(fromEvent(signal, 'abort'))));
+}
+
+function buildNoteBody(note?: string): OrderActionNoteRequest {
+  const trimmed = note?.trim();
+  return trimmed ? { note: trimmed } : {};
 }
 
 @Injectable({
@@ -19,47 +56,113 @@ export interface OrderListParams {
 export class OrdersApi {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiBaseUrl}/admin/orders`;
+  private readonly paymentsBaseUrl = `${environment.apiBaseUrl}/admin/payments`;
 
-  list(params?: OrderListParams): Promise<PagedResponse<Order>> {
-    let httpParams = new HttpParams();
+  async list(
+    params?: OrderListParams,
+    signal?: AbortSignal,
+  ): Promise<PagedResponse<OrderSummary>> {
+    const httpParams = buildHttpParams({
+      status: params?.status && params.status !== 'ALL' ? params.status : undefined,
+      customerId: params?.customerId,
+      orderNumber: params?.orderNumber,
+      createdFrom: params?.createdFrom,
+      createdTo: params?.createdTo,
+      page: params?.page,
+      size: params?.size,
+      sort: params?.sort,
+    });
 
-    if (params?.status && params.status !== 'ALL') {
-      httpParams = httpParams.set('status', params.status);
-    }
-    if (params?.page !== undefined) {
-      httpParams = httpParams.set('page', params.page.toString());
-    }
-    if (params?.size !== undefined) {
-      httpParams = httpParams.set('size', params.size.toString());
-    }
-    if (params?.search) {
-      httpParams = httpParams.set('search', params.search);
-    }
-
-    return firstValueFrom(
-      this.http.get<PagedResponse<Order>>(this.baseUrl, { params: httpParams })
+    const res = await toAbortablePromise(
+      this.http.get<BackendPaginationResponse<OrderSummary> | PagedResponse<OrderSummary>>(
+        this.baseUrl,
+        { params: httpParams },
+      ),
+      signal,
     );
+
+    return normalizePaginationResponse<OrderSummary>(res);
   }
 
-  getById(id: string): Promise<Order> {
-    return firstValueFrom(this.http.get<Order>(`${this.baseUrl}/${id}`));
+  async getById(orderId: string, signal?: AbortSignal): Promise<OrderDetail> {
+    const res = await toAbortablePromise(
+      this.http.get<BackendSuccessResponse<OrderDetail>>(`${this.baseUrl}/${orderId}`),
+      signal,
+    );
+    return unwrapSuccessResponse<OrderDetail>(res);
   }
 
-  transition(id: string, to: OrderStatus): Promise<Order> {
-    return firstValueFrom(
-      this.http.post<Order>(`${this.baseUrl}/${id}/transition`, { to })
-    );
+  markProcessing(orderId: string, note?: string): Promise<OrderDetail> {
+    return this.postAction(orderId, 'process', note);
   }
 
-  getCourierSuggestions(id: string): Promise<CourierSuggestion[]> {
-    return firstValueFrom(
-      this.http.get<CourierSuggestion[]>(`${this.baseUrl}/${id}/courier-suggestions`)
-    );
+  markReadyForPickup(orderId: string, note?: string): Promise<OrderDetail> {
+    return this.postAction(orderId, 'ready-for-pickup', note);
   }
 
-  assignCourier(id: string, courierId: string): Promise<Order> {
-    return firstValueFrom(
-      this.http.post<Order>(`${this.baseUrl}/${id}/assign-courier`, { courierId })
+  markDispatched(orderId: string, note?: string): Promise<OrderDetail> {
+    return this.postAction(orderId, 'dispatch', note);
+  }
+
+  markOutForDelivery(orderId: string, note?: string): Promise<OrderDetail> {
+    return this.postAction(orderId, 'out-for-delivery', note);
+  }
+
+  markDelivered(orderId: string, note?: string): Promise<OrderDetail> {
+    return this.postAction(orderId, 'deliver', note);
+  }
+
+  cancel(orderId: string, note?: string): Promise<OrderDetail> {
+    return this.postAction(orderId, 'cancel', note);
+  }
+
+  refund(orderId: string, note?: string): Promise<OrderDetail> {
+    return this.postAction(orderId, 'refund', note);
+  }
+
+  /**
+   * Routes a target `OrderStatus` to its verified dedicated Spring Boot endpoint.
+   * Note: Marking an order `PAID` is performed exclusively via `reconcilePayment(orderId)`.
+   */
+  transition(orderId: string, to: OrderStatus, note?: string): Promise<OrderDetail> {
+    const segment = ORDER_TRANSITION_ENDPOINTS[to];
+    if (!segment) {
+      return Promise.reject(
+        new Error(
+          to === 'PAID'
+            ? 'Direct PAID transition is not supported; use reconcilePayment(orderId) instead.'
+            : `Unsupported order status transition target: ${to}`,
+        ),
+      );
+    }
+    return this.postAction(orderId, segment, note);
+  }
+
+  /**
+   * Triggers live Bakong KHQR verification via `POST /api/v1/admin/payments/{orderId}/reconcile`.
+   * Returns HTTP 503 if `BAKONG_API_TOKEN` is unconfigured on the backend.
+   */
+  async reconcilePayment(orderId: string): Promise<AdminPaymentDetail> {
+    const res = await firstValueFrom(
+      this.http.post<BackendSuccessResponse<AdminPaymentDetail>>(
+        `${this.paymentsBaseUrl}/${orderId}/reconcile`,
+        null,
+      ),
     );
+    return unwrapSuccessResponse<AdminPaymentDetail>(res);
+  }
+
+  private async postAction(
+    orderId: string,
+    segment: string,
+    note?: string,
+  ): Promise<OrderDetail> {
+    const res = await firstValueFrom(
+      this.http.post<BackendSuccessResponse<OrderDetail>>(
+        `${this.baseUrl}/${orderId}/${segment}`,
+        buildNoteBody(note),
+      ),
+    );
+    return unwrapSuccessResponse<OrderDetail>(res);
   }
 }

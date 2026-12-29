@@ -1,5 +1,11 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  FormControl,
+  FormGroup,
+  FormsModule,
+  ReactiveFormsModule,
+  Validators,
+} from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from './auth.service';
 import { environment } from '../../../environments/environment';
@@ -7,7 +13,7 @@ import { environment } from '../../../environments/environment';
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [FormsModule, ReactiveFormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="min-h-screen flex items-center justify-center bg-neutral-100 p-4">
@@ -20,9 +26,9 @@ import { environment } from '../../../environments/environment';
           <p class="text-sm text-neutral-500 mt-1">Sign in with your administrator credentials</p>
         </div>
 
-        @if (errorMessage()) {
+        @if (displayedError()) {
           <div class="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg" data-testid="login-error-msg">
-            {{ errorMessage() }}
+            {{ displayedError() }}
           </div>
         }
 
@@ -66,18 +72,57 @@ import { environment } from '../../../environments/environment';
         </form>
 
         @if (isMockMode) {
-          <div class="mt-6 pt-5 border-t border-neutral-200 text-center space-y-2">
-            <button
-              type="button"
-              (click)="onDemoLogin()"
-              class="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg text-sm transition-colors cursor-pointer shadow-xs"
-              data-testid="demo-login-btn"
-            >
-              One-Click Demo Admin Login &rarr;
-            </button>
-            <p class="text-xs text-neutral-500">
-              Mock mode active: Bypasses cloud auth and populates local in-memory store.
-            </p>
+          <div class="mt-6 pt-5 border-t border-neutral-200 space-y-4">
+            <div class="text-center space-y-2">
+              <button
+                type="button"
+                (click)="onDemoLogin()"
+                [disabled]="loading()"
+                class="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold rounded-lg text-sm transition-colors cursor-pointer shadow-xs"
+                data-testid="demo-login-btn"
+              >
+                One-Click Demo Admin Login &rarr;
+              </button>
+              <p class="text-xs text-neutral-500">
+                Mock mode active: uses local in-memory store.
+              </p>
+            </div>
+
+            <!-- Dev-only live backend token tester (never rendered in production) -->
+            <div class="pt-4 border-t border-dashed border-neutral-200 space-y-2.5">
+              <label
+                for="dev-bearer-token"
+                class="block text-xs font-semibold text-neutral-700"
+              >
+                Live Backend Test Token (Dev Only)
+              </label>
+              <textarea
+                id="dev-bearer-token"
+                rows="3"
+                [ngModel]="devToken()"
+                (ngModelChange)="devToken.set($event)"
+                [ngModelOptions]="{ standalone: true }"
+                placeholder="Paste your Supabase Bearer JWT here to load real backend data on Dashboard & Categories..."
+                class="w-full px-3 py-2 border border-neutral-300 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#944434]"
+                data-testid="dev-bearer-token-input"
+              ></textarea>
+              <button
+                type="button"
+                (click)="onDevTokenLogin()"
+                [disabled]="loading() || !devToken().trim()"
+                class="w-full py-2 px-4 bg-[#944434] hover:bg-[#7E3729] disabled:bg-neutral-300 text-white font-semibold rounded-lg text-xs transition-colors cursor-pointer disabled:cursor-not-allowed shadow-xs"
+                data-testid="dev-token-login-btn"
+              >
+                @if (loading()) {
+                  Verifying token with backend...
+                } @else {
+                  Connect Live Backend with Token &rarr;
+                }
+              </button>
+              <p class="text-[11px] text-neutral-400 leading-relaxed">
+                Stored only in browser sessionStorage (cleared on sign-out or tab close). Calls real backend for Auth, Dashboard, Recent Orders &amp; Categories.
+              </p>
+            </div>
           </div>
         }
       </div>
@@ -88,22 +133,63 @@ export class LoginPage {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
 
-  protected readonly isMockMode = environment.useMockData;
+  protected readonly isMockMode = environment.useMockData && !environment.production;
   protected readonly loading = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
+  protected readonly devToken = signal('');
+  protected readonly displayedError = computed(
+    () => this.errorMessage() ?? this.auth.profileError()?.message ?? null,
+  );
 
   protected readonly loginForm = new FormGroup({
-    email: new FormControl('admin@ma-store.com.kh', { nonNullable: true, validators: [Validators.required, Validators.email] }),
-    password: new FormControl('admin123456', { nonNullable: true, validators: [Validators.required, Validators.minLength(6)] }),
+    email: new FormControl(environment.useMockData ? 'admin@ma-store.com.kh' : '', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.email],
+    }),
+    password: new FormControl(environment.useMockData ? 'admin123456' : '', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.minLength(6)],
+    }),
   });
 
   async onDemoLogin(): Promise<void> {
+    if (!this.isMockMode || this.loading()) return;
     this.auth.signInAsDemoAdmin();
     await this.router.navigate(['/dashboard']);
   }
 
+  async onDevTokenLogin(): Promise<void> {
+    if (!this.isMockMode || this.loading() || !this.devToken().trim()) return;
+
+    this.loading.set(true);
+    this.errorMessage.set(null);
+
+    try {
+      const profile = await this.auth.signInWithDevToken(this.devToken());
+      if (this.auth.isAdmin()) {
+        await this.router.navigate(['/dashboard']);
+      } else if (profile) {
+        await this.router.navigate(['/unauthorized']);
+      } else {
+        this.errorMessage.set(
+          this.auth.profileError()?.message ??
+            'Token verification failed. Check that the JWT is valid, not expired, and your backend is running.',
+        );
+      }
+    } catch (err: unknown) {
+      this.errorMessage.set(err instanceof Error ? err.message : 'Token verification failed.');
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
   async onSubmit(): Promise<void> {
-    if (this.loginForm.invalid) return;
+    if (this.loading() || this.loginForm.invalid) return;
+
+    if (this.isMockMode && this.devToken().trim()) {
+      await this.onDevTokenLogin();
+      return;
+    }
 
     this.loading.set(true);
     this.errorMessage.set(null);
@@ -123,21 +209,23 @@ export class LoginPage {
         return;
       }
 
-      if (data.session) {
-        const role = data.session.user.app_metadata?.['role'];
-        if (role === 'ADMIN' || role === 'ROLE_ADMIN') {
-          await this.router.navigate(['/dashboard']);
-        } else {
-          await this.router.navigate(['/unauthorized']);
-        }
+      if (!data.session) {
+        this.errorMessage.set('Authentication succeeded without an active session.');
+        return;
       }
-    } catch (err: any) {
-      if (this.isMockMode) {
-        this.auth.signInAsDemoAdmin();
+
+      await this.auth.loadBackendProfile(true);
+
+      if (this.auth.isAdmin()) {
         await this.router.navigate(['/dashboard']);
+      } else if (this.auth.profileError()) {
+        this.errorMessage.set(this.auth.profileError()!.message);
       } else {
-        this.errorMessage.set(err.message ?? 'Authentication failed');
+        await this.router.navigate(['/unauthorized']);
       }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Authentication failed';
+      this.errorMessage.set(msg);
     } finally {
       this.loading.set(false);
     }

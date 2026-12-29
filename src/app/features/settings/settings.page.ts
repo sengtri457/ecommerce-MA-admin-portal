@@ -1,17 +1,57 @@
-import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { injectMutation, injectQuery, injectQueryClient } from '@tanstack/angular-query-experimental';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
+import { CommonModule, DatePipe } from '@angular/common';
+import {
+  AbstractControl,
+  FormBuilder,
+  ReactiveFormsModule,
+  ValidationErrors,
+  Validators,
+} from '@angular/forms';
+import {
+  injectMutation,
+  injectQuery,
+  injectQueryClient,
+} from '@tanstack/angular-query-experimental';
 import { SettingsApi } from '../../api/settings.api';
-import { ApiKey, StoreProfile, WebhookConfig } from '../../models/settings';
-import { ConfirmDialogService } from '../../shared/confirm-dialog/confirm-dialog.service';
+import { applyFieldErrorsToForm, normalizeApiError } from '../../core/http/api-adapter';
+import {
+  StoreCurrency,
+  StorePaymentMethodCode,
+  UpdatePaymentMethodsRequest,
+  UpdateStoreSettingsRequest,
+} from '../../models/settings';
+import { ToastService } from '../../shared/toast/toast.service';
 
-type SettingsTab = 'profile' | 'keys' | 'webhooks';
+type SettingsTab = 'general' | 'payments' | 'keys' | 'webhooks';
+
+function paymentMethodsValidator(group: AbstractControl): ValidationErrors | null {
+  const khqr = Boolean(group.get('bakongKhqrEnabled')?.value);
+  const cod = Boolean(group.get('cashOnDeliveryEnabled')?.value);
+  const defaultMethod = group.get('defaultPaymentMethod')?.value as StorePaymentMethodCode | null;
+
+  if (!khqr && !cod) {
+    return { noPaymentMethodEnabled: true };
+  }
+  if (defaultMethod === 'BAKONG_KHQR' && !khqr) {
+    return { defaultMethodDisabled: true };
+  }
+  if (defaultMethod === 'CASH_ON_DELIVERY' && !cod) {
+    return { defaultMethodDisabled: true };
+  }
+  return null;
+}
 
 @Component({
   selector: 'app-settings-page',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [CommonModule, ReactiveFormsModule, DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="space-y-6">
@@ -20,25 +60,37 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
         <div>
           <h1 class="text-2xl font-bold tracking-tight text-neutral-900">Settings</h1>
           <p class="text-sm text-neutral-500 mt-1">
-            Manage store configuration, developer API keys, and webhook integrations.
+            Configure store identity, currency exchange rates, and checkout payment methods.
           </p>
         </div>
       </div>
 
       <!-- Settings Navigation Tabs -->
       <div class="border-b border-neutral-200">
-        <nav class="flex gap-6 -mb-px">
+        <nav class="flex flex-wrap gap-6 -mb-px" aria-label="Settings sections">
           <button
             type="button"
-            (click)="activeTab.set('profile')"
-            [class.border-[#944434]]="activeTab() === 'profile'"
-            [class.text-[#944434]]="activeTab() === 'profile'"
-            [class.border-transparent]="activeTab() !== 'profile'"
-            [class.text-neutral-500]="activeTab() !== 'profile'"
+            (click)="activeTab.set('general')"
+            [class.border-[#944434]]="activeTab() === 'general'"
+            [class.text-[#944434]]="activeTab() === 'general'"
+            [class.border-transparent]="activeTab() !== 'general'"
+            [class.text-neutral-500]="activeTab() !== 'general'"
             class="py-3 px-1 border-b-2 font-medium text-xs cursor-pointer hover:text-neutral-700 transition-colors"
-            data-testid="tab-profile"
+            data-testid="tab-general"
           >
-            Store Profile
+            Store Settings
+          </button>
+          <button
+            type="button"
+            (click)="activeTab.set('payments')"
+            [class.border-[#944434]]="activeTab() === 'payments'"
+            [class.text-[#944434]]="activeTab() === 'payments'"
+            [class.border-transparent]="activeTab() !== 'payments'"
+            [class.text-neutral-500]="activeTab() !== 'payments'"
+            class="py-3 px-1 border-b-2 font-medium text-xs cursor-pointer hover:text-neutral-700 transition-colors"
+            data-testid="tab-payments"
+          >
+            Payment Methods
           </button>
           <button
             type="button"
@@ -47,10 +99,11 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
             [class.text-[#944434]]="activeTab() === 'keys'"
             [class.border-transparent]="activeTab() !== 'keys'"
             [class.text-neutral-500]="activeTab() !== 'keys'"
-            class="py-3 px-1 border-b-2 font-medium text-xs cursor-pointer hover:text-neutral-700 transition-colors"
+            class="py-3 px-1 border-b-2 font-medium text-xs cursor-pointer hover:text-neutral-700 transition-colors inline-flex items-center gap-1.5"
             data-testid="tab-keys"
           >
-            API Keys & Security
+            <span>API Keys</span>
+            <span class="px-1.5 py-0.5 text-[10px] rounded bg-neutral-100 text-neutral-500">Deferred</span>
           </button>
           <button
             type="button"
@@ -59,111 +112,169 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
             [class.text-[#944434]]="activeTab() === 'webhooks'"
             [class.border-transparent]="activeTab() !== 'webhooks'"
             [class.text-neutral-500]="activeTab() !== 'webhooks'"
-            class="py-3 px-1 border-b-2 font-medium text-xs cursor-pointer hover:text-neutral-700 transition-colors"
+            class="py-3 px-1 border-b-2 font-medium text-xs cursor-pointer hover:text-neutral-700 transition-colors inline-flex items-center gap-1.5"
             data-testid="tab-webhooks"
           >
-            Webhooks
+            <span>Webhooks</span>
+            <span class="px-1.5 py-0.5 text-[10px] rounded bg-neutral-100 text-neutral-500">Deferred</span>
           </button>
         </nav>
       </div>
 
-      <!-- TAB 1: Store Profile -->
-      @if (activeTab() === 'profile') {
+      <!-- TAB 1: Store Settings -->
+      @if (activeTab() === 'general') {
         <div class="bg-white border border-neutral-200/90 rounded-2xl shadow-xs p-6 max-w-3xl space-y-6">
-          <div>
-            <h2 class="text-base font-semibold text-neutral-900">Store Profile Configuration</h2>
-            <p class="text-xs text-neutral-500 mt-0.5">Store identity and dispatch settings</p>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-semibold text-neutral-900">Store Configuration</h2>
+              <p class="text-xs text-neutral-500 mt-0.5">
+                Store contact details, base currency, KHR exchange rate, and tax metadata
+              </p>
+            </div>
+            @if (settingsQuery.data()?.updatedAt; as updatedAt) {
+              <span class="text-[11px] text-neutral-400">
+                Updated {{ updatedAt | date: 'medium' }}
+              </span>
+            }
           </div>
 
-          @if (profileQuery.isLoading()) {
-            <div class="space-y-4 animate-pulse">
+          @if (settingsQuery.isLoading()) {
+            <div class="space-y-4 animate-pulse" data-testid="settings-loading">
               <div class="h-10 bg-neutral-100 rounded-lg"></div>
               <div class="h-10 bg-neutral-100 rounded-lg"></div>
               <div class="h-10 bg-neutral-100 rounded-lg"></div>
             </div>
+          } @else if (settingsQuery.isError()) {
+            <div class="p-6 bg-rose-50 border border-rose-200 rounded-xl text-center space-y-3" data-testid="settings-error">
+              <p class="text-xs font-semibold text-rose-900">Failed to load store settings.</p>
+              <p class="text-xs text-rose-700">{{ settingsErrorMessage() }}</p>
+              <button
+                type="button"
+                (click)="settingsQuery.refetch()"
+                class="px-3.5 py-1.5 text-xs font-semibold text-rose-900 bg-white border border-rose-300 rounded-lg hover:bg-rose-50 cursor-pointer"
+              >
+                Retry
+              </button>
+            </div>
           } @else {
-            <form [formGroup]="profileForm" (ngSubmit)="saveProfile()" class="space-y-4">
+            @if (settingsFormError()) {
+              <div class="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800" data-testid="settings-form-error">
+                {{ settingsFormError() }}
+              </div>
+            }
+
+            <form [formGroup]="settingsForm" (ngSubmit)="saveSettings()" class="space-y-4">
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label class="block text-xs font-semibold text-neutral-700 mb-1">Store Name</label>
+                  <label for="store-name" class="block text-xs font-semibold text-neutral-700 mb-1">Store Name *</label>
                   <input
+                    id="store-name"
                     type="text"
                     formControlName="storeName"
-                    class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#944434]/20 focus:border-[#944434]"
+                    class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-neutral-900"
                     data-testid="store-name-input"
                   />
+                  @if (settingsFieldError('storeName'); as err) {
+                    <p class="text-[11px] text-rose-600 mt-1" data-testid="error-storeName">{{ err }}</p>
+                  }
                 </div>
 
                 <div>
-                  <label class="block text-xs font-semibold text-neutral-700 mb-1">Contact Email</label>
+                  <label for="support-email" class="block text-xs font-semibold text-neutral-700 mb-1">Support Email *</label>
                   <input
+                    id="support-email"
                     type="email"
-                    formControlName="contactEmail"
-                    class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#944434]/20 focus:border-[#944434]"
+                    formControlName="supportEmail"
+                    class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-neutral-900"
                     data-testid="store-email-input"
                   />
+                  @if (settingsFieldError('supportEmail'); as err) {
+                    <p class="text-[11px] text-rose-600 mt-1" data-testid="error-supportEmail">{{ err }}</p>
+                  }
                 </div>
               </div>
 
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <label class="block text-xs font-semibold text-neutral-700 mb-1">Support Phone</label>
+                  <label for="support-phone" class="block text-xs font-semibold text-neutral-700 mb-1">Support Phone *</label>
                   <input
+                    id="support-phone"
                     type="text"
                     formControlName="supportPhone"
-                    class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#944434]/20 focus:border-[#944434]"
+                    class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-neutral-900"
                     data-testid="store-phone-input"
                   />
+                  @if (settingsFieldError('supportPhone'); as err) {
+                    <p class="text-[11px] text-rose-600 mt-1">{{ err }}</p>
+                  }
                 </div>
 
                 <div>
-                  <label class="block text-xs font-semibold text-neutral-700 mb-1">Currency</label>
+                  <label for="store-currency" class="block text-xs font-semibold text-neutral-700 mb-1">Base Currency *</label>
                   <select
+                    id="store-currency"
                     formControlName="currency"
-                    class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#944434]/20 focus:border-[#944434] bg-white"
+                    data-testid="store-currency-select"
+                    class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-neutral-900"
                   >
                     <option value="USD">USD ($)</option>
-                    <option value="KHR">KHR (៛)</option>
+                    <option value="KHR">KHR</option>
                   </select>
                 </div>
 
                 <div>
-                  <label class="block text-xs font-semibold text-neutral-700 mb-1">Delivery Radius (km)</label>
+                  <label for="exchange-rate-khr" class="block text-xs font-semibold text-neutral-700 mb-1">Exchange Rate (KHR per USD) *</label>
                   <input
+                    id="exchange-rate-khr"
                     type="number"
-                    formControlName="deliveryRadiusKm"
-                    class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#944434]/20 focus:border-[#944434]"
-                    data-testid="delivery-radius-input"
+                    step="0.01"
+                    min="1"
+                    max="999999.99"
+                    formControlName="exchangeRateKhr"
+                    class="w-full px-3 py-2 text-xs font-mono border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-neutral-900"
+                    data-testid="exchange-rate-input"
                   />
+                  @if (settingsFieldError('exchangeRateKhr'); as err) {
+                    <p class="text-[11px] text-rose-600 mt-1" data-testid="error-exchangeRateKhr">{{ err }}</p>
+                  }
                 </div>
               </div>
 
-              <div>
-                <label class="block text-xs font-semibold text-neutral-700 mb-1">Dispatch Hub Address</label>
-                <input
-                  type="text"
-                  formControlName="address"
-                  class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#944434]/20 focus:border-[#944434]"
-                  data-testid="store-address-input"
-                />
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+                <div>
+                  <label for="vat-number" class="block text-xs font-semibold text-neutral-700 mb-1">VAT Number (optional)</label>
+                  <input
+                    id="vat-number"
+                    type="text"
+                    formControlName="vatNumber"
+                    placeholder="e.g. K001-901234567"
+                    class="w-full px-3 py-2 text-xs font-mono border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-neutral-900"
+                    data-testid="vat-number-input"
+                  />
+                  @if (settingsFieldError('vatNumber'); as err) {
+                    <p class="text-[11px] text-rose-600 mt-1">{{ err }}</p>
+                  }
+                </div>
+
+                <label class="inline-flex items-center gap-2.5 text-xs font-medium text-neutral-700 cursor-pointer pt-5">
+                  <input
+                    type="checkbox"
+                    formControlName="autoAssignCouriers"
+                    data-testid="auto-assign-checkbox"
+                    class="rounded border-neutral-300 text-neutral-900 focus:ring-neutral-900"
+                  />
+                  <span>Auto-assign couriers when available</span>
+                </label>
               </div>
 
-              <div class="flex items-center justify-between pt-4 border-t border-neutral-100">
-                @if (saveSuccess()) {
-                  <span class="text-xs font-semibold text-emerald-600 flex items-center gap-1" data-testid="save-success-msg">
-                    ✓ Profile settings saved successfully!
-                  </span>
-                } @else {
-                  <span></span>
-                }
-
+              <div class="flex items-center justify-end pt-4 border-t border-neutral-100">
                 <button
                   type="submit"
-                  [disabled]="profileForm.invalid || isSavingProfile()"
-                  class="px-4 py-2 text-xs font-semibold text-white bg-[#0E0E12] rounded-lg hover:bg-neutral-800 disabled:opacity-50 cursor-pointer transition-colors shadow-xs"
-                  data-testid="save-profile-btn"
+                  [disabled]="settingsForm.invalid || saveSettingsMutation.isPending()"
+                  class="px-4 py-2 text-xs font-semibold text-white bg-[#0E0E12] rounded-lg hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-colors shadow-xs"
+                  data-testid="save-settings-btn"
                 >
-                  {{ isSavingProfile() ? 'Saving Changes...' : 'Save Profile' }}
+                  {{ saveSettingsMutation.isPending() ? 'Saving Changes...' : 'Save Store Settings' }}
                 </button>
               </div>
             </form>
@@ -171,271 +282,144 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
         </div>
       }
 
-      <!-- TAB 2: API Keys -->
-      @if (activeTab() === 'keys') {
-        <div class="bg-white border border-neutral-200/90 rounded-2xl shadow-xs p-6 space-y-6">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h2 class="text-base font-semibold text-neutral-900">Developer API Keys</h2>
-              <p class="text-xs text-neutral-500 mt-0.5">
-                Manage secret keys for mobile applications and fleet telemetry integrations
-              </p>
-            </div>
-            <button
-              type="button"
-              (click)="openKeyModal()"
-              class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#0E0E12] rounded-lg hover:bg-neutral-800 cursor-pointer shadow-xs transition-colors"
-              data-testid="create-key-btn"
-            >
-              + Generate New Key
-            </button>
+      <!-- TAB 2: Payment Methods -->
+      @if (activeTab() === 'payments') {
+        <div class="bg-white border border-neutral-200/90 rounded-2xl shadow-xs p-6 max-w-3xl space-y-6">
+          <div>
+            <h2 class="text-base font-semibold text-neutral-900">Checkout Payment Methods</h2>
+            <p class="text-xs text-neutral-500 mt-0.5">
+              Enable or disable storefront payment options. At least one method must remain enabled and set as the default.
+            </p>
           </div>
 
-          <div class="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800">
-            <span class="font-bold">Security Notice:</span> API keys carry administrative permissions. Keep secret keys safe and never commit them to client-side repositories.
-          </div>
-
-          @if (keysQuery.isLoading()) {
+          @if (settingsQuery.isLoading()) {
             <div class="space-y-3 animate-pulse">
               <div class="h-14 bg-neutral-100 rounded-lg"></div>
               <div class="h-14 bg-neutral-100 rounded-lg"></div>
             </div>
-          } @else if ((keysQuery.data() ?? []).length === 0) {
-            <p class="text-xs text-neutral-500 italic p-6 text-center">No active API keys found.</p>
           } @else {
-            <div class="divide-y divide-neutral-100 border border-neutral-200 rounded-xl overflow-hidden">
-              @for (key of keysQuery.data(); track key.id) {
-                <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-neutral-50/50 transition-colors" [attr.data-testid]="'key-row-' + key.id">
+            @if (paymentFormError()) {
+              <div class="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800" data-testid="payment-form-error">
+                {{ paymentFormError() }}
+              </div>
+            }
+
+            <form [formGroup]="paymentMethodsForm" (ngSubmit)="savePaymentMethods()" class="space-y-4">
+              <div class="space-y-3">
+                <label class="p-4 border border-neutral-200 rounded-xl flex items-start justify-between gap-4 cursor-pointer hover:bg-neutral-50/50">
                   <div>
-                    <div class="flex items-center gap-2">
-                      <p class="text-xs font-bold text-neutral-900">{{ key.name }}</p>
-                      <span class="px-2 py-0.5 text-[10px] font-mono bg-neutral-100 border border-neutral-200 rounded text-neutral-600">
-                        {{ key.prefix }}
-                      </span>
-                    </div>
-
-                    <!-- Secret display (masked by default or revealed) -->
-                    <div class="flex items-center gap-2 mt-1">
-                      <span class="text-xs font-mono font-medium text-neutral-600 bg-neutral-100/70 px-2 py-1 rounded" [attr.data-testid]="'secret-display-' + key.id">
-                        {{ isRevealed(key.id) ? revealedSecrets()[key.id] : key.secretMasked }}
-                      </span>
-
-                      @if (!isRevealed(key.id)) {
-                        <button
-                          type="button"
-                          (click)="revealKey(key.id)"
-                          class="text-xs font-semibold text-[#944434] hover:text-[#7E3729] cursor-pointer"
-                          [attr.data-testid]="'reveal-key-btn-' + key.id"
-                        >
-                          Reveal
-                        </button>
-                      } @else {
-                        <button
-                          type="button"
-                          (click)="copySecret(revealedSecrets()[key.id], key.id)"
-                          class="text-xs font-semibold text-emerald-600 hover:text-emerald-700 cursor-pointer"
-                          [attr.data-testid]="'copy-key-btn-' + key.id"
-                        >
-                          {{ copiedKeyId() === key.id ? 'Copied!' : 'Copy' }}
-                        </button>
-                      }
-                    </div>
-
-                    <p class="text-[11px] text-neutral-400 mt-1">
-                      Created {{ key.createdAt | date: 'mediumDate' }}
-                      @if (key.lastUsedAt) {
-                        &bull; Last used {{ key.lastUsedAt | date: 'short' }}
-                      }
+                    <p class="text-xs font-bold text-neutral-900">Bakong KHQR</p>
+                    <p class="text-[11px] text-neutral-500 mt-0.5">
+                      Instant QR payment in USD or KHR verified through Bakong Open API.
                     </p>
                   </div>
+                  <input
+                    type="checkbox"
+                    formControlName="bakongKhqrEnabled"
+                    (change)="onPaymentToggleChanged()"
+                    data-testid="toggle-bakong-khqr"
+                    class="mt-0.5 rounded border-neutral-300 text-neutral-900 focus:ring-neutral-900"
+                  />
+                </label>
 
+                <label class="p-4 border border-neutral-200 rounded-xl flex items-start justify-between gap-4 cursor-pointer hover:bg-neutral-50/50">
                   <div>
-                    <button
-                      type="button"
-                      (click)="revokeKey(key)"
-                      class="px-2.5 py-1 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-md hover:bg-rose-100 cursor-pointer transition-colors"
-                      [attr.data-testid]="'revoke-key-btn-' + key.id"
-                    >
-                      Revoke Key
-                    </button>
+                    <p class="text-xs font-bold text-neutral-900">Cash on Delivery (COD)</p>
+                    <p class="text-[11px] text-neutral-500 mt-0.5">
+                      Collect cash upon delivery; payment settles automatically when marked Delivered.
+                    </p>
                   </div>
-                </div>
-              }
-            </div>
-          }
-        </div>
-      }
-
-      <!-- TAB 3: Webhooks -->
-      @if (activeTab() === 'webhooks') {
-        <div class="bg-white border border-neutral-200/90 rounded-2xl shadow-xs p-6 space-y-6">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h2 class="text-base font-semibold text-neutral-900">Webhook Event Subscriptions</h2>
-              <p class="text-xs text-neutral-500 mt-0.5">
-                Send real-time HTTP payloads to external microservices on store lifecycle events
-              </p>
-            </div>
-            <button
-              type="button"
-              (click)="openWebhookModal()"
-              class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#0E0E12] rounded-lg hover:bg-neutral-800 cursor-pointer shadow-xs transition-colors"
-              data-testid="create-webhook-btn"
-            >
-              + Add Endpoint
-            </button>
-          </div>
-
-          @if (webhooksQuery.isLoading()) {
-            <div class="space-y-3 animate-pulse">
-              <div class="h-14 bg-neutral-100 rounded-lg"></div>
-              <div class="h-14 bg-neutral-100 rounded-lg"></div>
-            </div>
-          } @else if ((webhooksQuery.data() ?? []).length === 0) {
-            <p class="text-xs text-neutral-500 italic p-6 text-center">No webhook endpoints registered.</p>
-          } @else {
-            <div class="divide-y divide-neutral-100 border border-neutral-200 rounded-xl overflow-hidden">
-              @for (hook of webhooksQuery.data(); track hook.id) {
-                <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-neutral-50/50 transition-colors" [attr.data-testid]="'webhook-row-' + hook.id">
-                  <div>
-                    <div class="flex items-center gap-2">
-                      <span class="w-2 h-2 rounded-full" [class.bg-emerald-500]="hook.active" [class.bg-neutral-400]="!hook.active"></span>
-                      <p class="text-xs font-mono font-bold text-neutral-900">{{ hook.url }}</p>
-                    </div>
-
-                    <div class="flex flex-wrap items-center gap-1.5 mt-2">
-                      @for (ev of hook.events; track ev) {
-                        <span class="px-2 py-0.5 text-[10px] font-semibold bg-neutral-100 border border-neutral-200 rounded text-neutral-700">
-                          {{ ev }}
-                        </span>
-                      }
-                    </div>
-                  </div>
-
-                  <div class="flex items-center gap-2">
-                    <button
-                      type="button"
-                      (click)="toggleWebhook(hook)"
-                      class="px-2.5 py-1 text-xs font-medium border rounded-md cursor-pointer transition-colors"
-                      [class.bg-neutral-100]="hook.active"
-                      [class.text-neutral-700]="hook.active"
-                      [class.bg-emerald-50]="!hook.active"
-                      [class.text-emerald-700]="!hook.active"
-                      [attr.data-testid]="'toggle-webhook-btn-' + hook.id"
-                    >
-                      {{ hook.active ? 'Disable' : 'Enable' }}
-                    </button>
-                    <button
-                      type="button"
-                      (click)="deleteWebhook(hook.id)"
-                      class="p-1 text-neutral-400 hover:text-rose-600 cursor-pointer"
-                      [attr.data-testid]="'delete-webhook-btn-' + hook.id"
-                      aria-label="Delete webhook"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                </div>
-              }
-            </div>
-          }
-        </div>
-      }
-
-      <!-- Create API Key Modal -->
-      @if (showKeyModal()) {
-        <div class="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div class="bg-white rounded-2xl shadow-xl border border-neutral-200 w-full max-w-sm overflow-hidden p-6 space-y-4">
-            <h3 class="text-base font-bold text-neutral-900">Generate New API Key</h3>
-            <div>
-              <label class="block text-xs font-semibold text-neutral-700 mb-1">Key Description / Name</label>
-              <input
-                type="text"
-                [value]="newKeyName()"
-                (input)="newKeyName.set($any($event.target).value)"
-                placeholder="e.g. Analytics Exporter Service"
-                class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#944434]/20 focus:border-[#944434]"
-                data-testid="new-key-name-input"
-              />
-            </div>
-            <div class="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                (click)="showKeyModal.set(false)"
-                class="px-3.5 py-1.5 text-xs font-semibold text-neutral-700 bg-neutral-100 rounded-lg hover:bg-neutral-200 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                (click)="submitCreateKey()"
-                [disabled]="!newKeyName().trim()"
-                class="px-4 py-1.5 text-xs font-semibold text-white bg-[#0E0E12] rounded-lg hover:bg-neutral-800 disabled:opacity-50 cursor-pointer transition-colors shadow-xs"
-                data-testid="confirm-create-key-btn"
-              >
-                Generate Key
-              </button>
-            </div>
-          </div>
-        </div>
-      }
-
-      <!-- Add Webhook Modal -->
-      @if (showWebhookModal()) {
-        <div class="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div class="bg-white rounded-2xl shadow-xl border border-neutral-200 w-full max-w-md overflow-hidden p-6 space-y-4">
-            <h3 class="text-base font-bold text-neutral-900">Add Webhook Endpoint</h3>
-            <div>
-              <label class="block text-xs font-semibold text-neutral-700 mb-1">Endpoint URL (HTTPS)</label>
-              <input
-                type="url"
-                [value]="newWebhookUrl()"
-                (input)="newWebhookUrl.set($any($event.target).value)"
-                placeholder="https://your-service.com/webhook"
-                class="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#944434]/20 focus:border-[#944434]"
-                data-testid="new-webhook-url-input"
-              />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-neutral-700 mb-2">Subscribe to Events</label>
-              <div class="grid grid-cols-2 gap-2 text-xs">
-                <label class="flex items-center gap-2 cursor-pointer">
-                  <input type="checkbox" checked disabled class="rounded text-[#944434] focus:ring-[#944434]" />
-                  <span>order.created</span>
-                </label>
-                <label class="flex items-center gap-2 cursor-pointer">
-                  <input type="checkbox" checked disabled class="rounded text-[#944434] focus:ring-[#944434]" />
-                  <span>order.dispatched</span>
-                </label>
-                <label class="flex items-center gap-2 cursor-pointer">
-                  <input type="checkbox" checked disabled class="rounded text-[#944434] focus:ring-[#944434]" />
-                  <span>order.delivered</span>
-                </label>
-                <label class="flex items-center gap-2 cursor-pointer">
-                  <input type="checkbox" checked disabled class="rounded text-[#944434] focus:ring-[#944434]" />
-                  <span>stock.low</span>
+                  <input
+                    type="checkbox"
+                    formControlName="cashOnDeliveryEnabled"
+                    (change)="onPaymentToggleChanged()"
+                    data-testid="toggle-cod"
+                    class="mt-0.5 rounded border-neutral-300 text-neutral-900 focus:ring-neutral-900"
+                  />
                 </label>
               </div>
-            </div>
-            <div class="flex items-center justify-end gap-2 pt-2 border-t border-neutral-100">
-              <button
-                type="button"
-                (click)="showWebhookModal.set(false)"
-                class="px-3.5 py-1.5 text-xs font-semibold text-neutral-700 bg-neutral-100 rounded-lg hover:bg-neutral-200 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                (click)="submitCreateWebhook()"
-                [disabled]="!newWebhookUrl().trim()"
-                class="px-4 py-1.5 text-xs font-semibold text-white bg-[#0E0E12] rounded-lg hover:bg-neutral-800 disabled:opacity-50 cursor-pointer transition-colors shadow-xs"
-                data-testid="confirm-create-webhook-btn"
-              >
-                Save Endpoint
-              </button>
-            </div>
-          </div>
+
+              <div>
+                <label for="default-payment-method" class="block text-xs font-semibold text-neutral-700 mb-1">
+                  Default Payment Method *
+                </label>
+                <select
+                  id="default-payment-method"
+                  formControlName="defaultPaymentMethod"
+                  data-testid="default-payment-method-select"
+                  class="w-full max-w-xs px-3 py-2 text-xs border border-neutral-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-neutral-900"
+                >
+                  <option
+                    value="BAKONG_KHQR"
+                    [disabled]="!paymentMethodsForm.controls.bakongKhqrEnabled.value"
+                  >
+                    Bakong KHQR
+                  </option>
+                  <option
+                    value="CASH_ON_DELIVERY"
+                    [disabled]="!paymentMethodsForm.controls.cashOnDeliveryEnabled.value"
+                  >
+                    Cash on Delivery
+                  </option>
+                </select>
+              </div>
+
+              @if (paymentMethodsForm.errors?.['noPaymentMethodEnabled']) {
+                <p class="text-xs font-medium text-rose-700" data-testid="payment-invariant-error">
+                  At least one payment method must remain enabled.
+                </p>
+              } @else if (paymentMethodsForm.errors?.['defaultMethodDisabled']) {
+                <p class="text-xs font-medium text-rose-700" data-testid="payment-invariant-error">
+                  The default payment method must be enabled.
+                </p>
+              }
+
+              <div class="flex items-center justify-end pt-4 border-t border-neutral-100">
+                <button
+                  type="submit"
+                  [disabled]="paymentMethodsForm.invalid || savePaymentMethodsMutation.isPending()"
+                  data-testid="save-payment-methods-btn"
+                  class="px-4 py-2 text-xs font-semibold text-white bg-[#0E0E12] rounded-lg hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-colors shadow-xs"
+                >
+                  {{ savePaymentMethodsMutation.isPending() ? 'Saving...' : 'Save Payment Methods' }}
+                </button>
+              </div>
+            </form>
+          }
+        </div>
+      }
+
+      <!-- TAB 3: API Keys (Unsupported in Backend — Deferred) -->
+      @if (activeTab() === 'keys') {
+        <div
+          class="bg-white border border-neutral-200/90 rounded-2xl shadow-xs p-8 max-w-2xl space-y-3"
+          data-testid="api-keys-deferred"
+        >
+          <span class="inline-flex px-2.5 py-0.5 text-[10px] font-semibold uppercase rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+            Backend Support Pending
+          </span>
+          <h2 class="text-base font-semibold text-neutral-900">Developer API Keys</h2>
+          <p class="text-xs text-neutral-600 leading-relaxed">
+            API key provisioning and revocation endpoints are not yet available in the Spring Boot backend.
+            This section is disabled to prevent invalid API calls and will be activated once backend support ships.
+          </p>
+        </div>
+      }
+
+      <!-- TAB 4: Webhooks (Unsupported in Backend — Deferred) -->
+      @if (activeTab() === 'webhooks') {
+        <div
+          class="bg-white border border-neutral-200/90 rounded-2xl shadow-xs p-8 max-w-2xl space-y-3"
+          data-testid="webhooks-deferred"
+        >
+          <span class="inline-flex px-2.5 py-0.5 text-[10px] font-semibold uppercase rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+            Backend Support Pending
+          </span>
+          <h2 class="text-base font-semibold text-neutral-900">Webhook Subscriptions</h2>
+          <p class="text-xs text-neutral-600 leading-relaxed">
+            Webhook subscription management endpoints are not yet available in the Spring Boot backend.
+            This section is disabled to prevent invalid API calls and will be activated once backend support ships.
+          </p>
         </div>
       }
     </div>
@@ -444,161 +428,167 @@ type SettingsTab = 'profile' | 'keys' | 'webhooks';
 export class SettingsPage {
   private readonly settingsApi = inject(SettingsApi);
   private readonly fb = inject(FormBuilder);
-  private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly qc = injectQueryClient();
+  private readonly toast = inject(ToastService);
 
-  readonly activeTab = signal<SettingsTab>('profile');
-  readonly isSavingProfile = signal<boolean>(false);
-  readonly saveSuccess = signal<boolean>(false);
+  readonly activeTab = signal<SettingsTab>('general');
+  readonly settingsFormError = signal<string | null>(null);
+  readonly paymentFormError = signal<string | null>(null);
 
-  // API Key state
-  readonly showKeyModal = signal<boolean>(false);
-  readonly newKeyName = signal<string>('');
-  readonly revealedSecrets = signal<Record<string, string>>({});
-  readonly copiedKeyId = signal<string | null>(null);
-
-  // Webhook state
-  readonly showWebhookModal = signal<boolean>(false);
-  readonly newWebhookUrl = signal<string>('');
-
-  readonly profileForm = this.fb.group({
-    storeName: ['', Validators.required],
-    contactEmail: ['', [Validators.required, Validators.email]],
-    supportPhone: ['', Validators.required],
-    currency: ['USD', Validators.required],
-    timezone: ['Asia/Phnom_Penh (GMT+7)', Validators.required],
-    address: ['', Validators.required],
-    deliveryRadiusKm: [25, [Validators.required, Validators.min(1)]],
+  readonly settingsForm = this.fb.group({
+    storeName: ['', [Validators.required, Validators.maxLength(100)]],
+    supportEmail: ['', [Validators.required, Validators.email, Validators.maxLength(150)]],
+    supportPhone: ['', [Validators.required, Validators.maxLength(30)]],
+    currency: ['USD' as StoreCurrency, [Validators.required, Validators.pattern(/^(USD|KHR)$/)]],
+    exchangeRateKhr: [
+      4100 as number | null,
+      [Validators.required, Validators.min(1), Validators.max(999999.99)],
+    ],
+    vatNumber: ['', [Validators.maxLength(50)]],
+    autoAssignCouriers: [false],
   });
 
-  readonly profileQuery = injectQuery(() => ({
-    queryKey: ['admin', 'settings', 'profile'],
-    queryFn: () => this.settingsApi.getProfile(),
+  readonly paymentMethodsForm = this.fb.group(
+    {
+      bakongKhqrEnabled: [true],
+      cashOnDeliveryEnabled: [true],
+      defaultPaymentMethod: ['BAKONG_KHQR' as StorePaymentMethodCode, Validators.required],
+    },
+    { validators: paymentMethodsValidator },
+  );
+
+  readonly settingsQuery = injectQuery(() => ({
+    queryKey: ['admin', 'settings'],
+    queryFn: () => this.settingsApi.getSettings(),
   }));
 
-  readonly keysQuery = injectQuery(() => ({
-    queryKey: ['admin', 'settings', 'api-keys'],
-    queryFn: () => this.settingsApi.listApiKeys(),
-    enabled: this.activeTab() === 'keys',
+  protected readonly settingsErrorMessage = computed<string>(() => {
+    const err = this.settingsQuery.error();
+    return err instanceof Error && err.message ? err.message : 'Unable to fetch store settings.';
+  });
+
+  protected readonly saveSettingsMutation = injectMutation(() => ({
+    mutationFn: (request: UpdateStoreSettingsRequest) => this.settingsApi.updateSettings(request),
+    onSuccess: (updated) => {
+      this.settingsFormError.set(null);
+      this.qc.setQueryData(['admin', 'settings'], updated);
+      this.toast.success('Store settings saved successfully.');
+    },
+    onError: (err: unknown) => {
+      const apiErr = normalizeApiError(err);
+      applyFieldErrorsToForm(this.settingsForm, apiErr);
+      this.settingsFormError.set(apiErr.message);
+      this.toast.error(apiErr.message);
+    },
   }));
 
-  readonly webhooksQuery = injectQuery(() => ({
-    queryKey: ['admin', 'settings', 'webhooks'],
-    queryFn: () => this.settingsApi.listWebhooks(),
-    enabled: this.activeTab() === 'webhooks',
+  protected readonly savePaymentMethodsMutation = injectMutation(() => ({
+    mutationFn: (request: UpdatePaymentMethodsRequest) =>
+      this.settingsApi.updatePaymentMethods(request),
+    onSuccess: (updated) => {
+      this.paymentFormError.set(null);
+      this.qc.setQueryData(['admin', 'settings'], updated);
+      this.toast.success('Payment method settings updated.');
+    },
+    onError: (err: unknown) => {
+      const apiErr = normalizeApiError(err);
+      applyFieldErrorsToForm(this.paymentMethodsForm, apiErr);
+      this.paymentFormError.set(apiErr.message);
+      this.toast.error(apiErr.message);
+    },
   }));
 
   constructor() {
     effect(() => {
-      const p = this.profileQuery.data();
-      if (p) {
-        this.profileForm.patchValue({
-          storeName: p.storeName,
-          contactEmail: p.contactEmail,
-          supportPhone: p.supportPhone,
-          currency: p.currency,
-          timezone: p.timezone,
-          address: p.address,
-          deliveryRadiusKm: p.deliveryRadiusKm,
+      const s = this.settingsQuery.data();
+      if (s) {
+        this.settingsForm.patchValue({
+          storeName: s.storeName,
+          supportEmail: s.supportEmail,
+          supportPhone: s.supportPhone,
+          currency: s.currency,
+          exchangeRateKhr: s.exchangeRateKhr,
+          vatNumber: s.vatNumber ?? '',
+          autoAssignCouriers: s.autoAssignCouriers,
+        });
+        this.paymentMethodsForm.patchValue({
+          bakongKhqrEnabled: s.bakongKhqrEnabled,
+          cashOnDeliveryEnabled: s.cashOnDeliveryEnabled,
+          defaultPaymentMethod: s.defaultPaymentMethod,
         });
       }
     });
   }
 
-  async saveProfile(): Promise<void> {
-    if (this.profileForm.invalid) return;
+  settingsFieldError(controlName: string): string | null {
+    const ctrl = this.settingsForm.get(controlName);
+    if (!ctrl || !ctrl.errors) return null;
+    if (ctrl.errors['server']) return String(ctrl.errors['server']);
+    if (!ctrl.touched && !ctrl.dirty) return null;
+    if (ctrl.errors['required']) return 'This field is required.';
+    if (ctrl.errors['email']) return 'Enter a valid email address.';
+    if (ctrl.errors['min']) return `Value must be at least ${ctrl.errors['min'].min}.`;
+    if (ctrl.errors['max']) return `Value must not exceed ${ctrl.errors['max'].max}.`;
+    if (ctrl.errors['maxlength']) return 'Exceeds maximum length.';
+    return 'Invalid value.';
+  }
 
-    this.isSavingProfile.set(true);
+  onPaymentToggleChanged(): void {
+    const khqr = Boolean(this.paymentMethodsForm.controls.bakongKhqrEnabled.value);
+    const cod = Boolean(this.paymentMethodsForm.controls.cashOnDeliveryEnabled.value);
+    const currentDefault = this.paymentMethodsForm.controls.defaultPaymentMethod.value;
+
+    if (currentDefault === 'BAKONG_KHQR' && !khqr && cod) {
+      this.paymentMethodsForm.controls.defaultPaymentMethod.setValue('CASH_ON_DELIVERY');
+    } else if (currentDefault === 'CASH_ON_DELIVERY' && !cod && khqr) {
+      this.paymentMethodsForm.controls.defaultPaymentMethod.setValue('BAKONG_KHQR');
+    }
+    this.paymentMethodsForm.updateValueAndValidity();
+  }
+
+  async saveSettings(): Promise<void> {
+    if (this.settingsForm.invalid || this.saveSettingsMutation.isPending()) {
+      this.settingsForm.markAllAsTouched();
+      return;
+    }
+
+    const raw = this.settingsForm.getRawValue();
+    const request: UpdateStoreSettingsRequest = {
+      storeName: (raw.storeName ?? '').trim(),
+      supportEmail: (raw.supportEmail ?? '').trim(),
+      supportPhone: (raw.supportPhone ?? '').trim(),
+      currency: (raw.currency ?? 'USD') as StoreCurrency,
+      exchangeRateKhr: Number(raw.exchangeRateKhr),
+      vatNumber: raw.vatNumber?.trim() ? raw.vatNumber.trim() : null,
+      autoAssignCouriers: Boolean(raw.autoAssignCouriers),
+    };
+
+    this.settingsFormError.set(null);
     try {
-      const formVal = this.profileForm.getRawValue();
-      await this.settingsApi.updateProfile({
-        storeName: formVal.storeName!,
-        contactEmail: formVal.contactEmail!,
-        supportPhone: formVal.supportPhone!,
-        currency: formVal.currency!,
-        timezone: formVal.timezone!,
-        address: formVal.address!,
-        deliveryRadiusKm: Number(formVal.deliveryRadiusKm!),
-      });
-      this.qc.invalidateQueries({ queryKey: ['admin', 'settings', 'profile'] });
-      this.saveSuccess.set(true);
-      setTimeout(() => this.saveSuccess.set(false), 3000);
-    } finally {
-      this.isSavingProfile.set(false);
+      await this.saveSettingsMutation.mutateAsync(request);
+    } catch {
+      // Handled in mutation onError
     }
   }
 
-  // --- API Key Handlers ---
-
-  isRevealed(keyId: string): boolean {
-    return !!this.revealedSecrets()[keyId];
-  }
-
-  async revealKey(keyId: string): Promise<void> {
-    const res = await this.settingsApi.revealApiKey(keyId);
-    this.revealedSecrets.update((map) => ({ ...map, [keyId]: res.secret }));
-  }
-
-  async copySecret(secret: string, keyId: string): Promise<void> {
-    if (navigator?.clipboard?.writeText) {
-      await navigator.clipboard.writeText(secret);
+  async savePaymentMethods(): Promise<void> {
+    if (this.paymentMethodsForm.invalid || this.savePaymentMethodsMutation.isPending()) {
+      this.paymentMethodsForm.markAllAsTouched();
+      return;
     }
-    this.copiedKeyId.set(keyId);
-    setTimeout(() => this.copiedKeyId.set(null), 2000);
-  }
 
-  openKeyModal(): void {
-    this.newKeyName.set('');
-    this.showKeyModal.set(true);
-  }
+    const raw = this.paymentMethodsForm.getRawValue();
+    const request: UpdatePaymentMethodsRequest = {
+      bakongKhqrEnabled: Boolean(raw.bakongKhqrEnabled),
+      cashOnDeliveryEnabled: Boolean(raw.cashOnDeliveryEnabled),
+      defaultPaymentMethod: (raw.defaultPaymentMethod ?? 'BAKONG_KHQR') as StorePaymentMethodCode,
+    };
 
-  async submitCreateKey(): Promise<void> {
-    if (!this.newKeyName().trim()) return;
-
-    await this.settingsApi.createApiKey(this.newKeyName().trim());
-    this.qc.invalidateQueries({ queryKey: ['admin', 'settings', 'api-keys'] });
-    this.showKeyModal.set(false);
-  }
-
-  async revokeKey(key: ApiKey): Promise<void> {
-    const confirmed = await this.confirmDialog.open({
-      title: 'Revoke API Key',
-      message: `Are you sure you want to permanently revoke "${key.name}"? Any active integrations using this key will immediately fail.`,
-      confirmText: 'Revoke Key',
-      danger: true,
-    });
-
-    if (confirmed) {
-      await this.settingsApi.revokeApiKey(key.id);
-      this.qc.invalidateQueries({ queryKey: ['admin', 'settings', 'api-keys'] });
+    this.paymentFormError.set(null);
+    try {
+      await this.savePaymentMethodsMutation.mutateAsync(request);
+    } catch {
+      // Handled in mutation onError
     }
-  }
-
-  // --- Webhook Handlers ---
-
-  openWebhookModal(): void {
-    this.newWebhookUrl.set('');
-    this.showWebhookModal.set(true);
-  }
-
-  async submitCreateWebhook(): Promise<void> {
-    if (!this.newWebhookUrl().trim()) return;
-
-    await this.settingsApi.createWebhook({
-      url: this.newWebhookUrl().trim(),
-      events: ['order.created', 'order.dispatched', 'order.delivered', 'stock.low'],
-    });
-    this.qc.invalidateQueries({ queryKey: ['admin', 'settings', 'webhooks'] });
-    this.showWebhookModal.set(false);
-  }
-
-  async toggleWebhook(hook: WebhookConfig): Promise<void> {
-    await this.settingsApi.toggleWebhookActive(hook.id, !hook.active);
-    this.qc.invalidateQueries({ queryKey: ['admin', 'settings', 'webhooks'] });
-  }
-
-  async deleteWebhook(id: string): Promise<void> {
-    await this.settingsApi.deleteWebhook(id);
-    this.qc.invalidateQueries({ queryKey: ['admin', 'settings', 'webhooks'] });
   }
 }

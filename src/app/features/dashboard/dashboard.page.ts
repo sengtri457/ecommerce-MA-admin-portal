@@ -1,7 +1,7 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { injectQuery } from '@tanstack/angular-query-experimental';
+import { injectQuery, injectQueryClient } from '@tanstack/angular-query-experimental';
 import { AnalyticsApi } from '../../api/analytics.api';
 import { StatCardComponent } from './stat-card.component';
 import { RevenueChartComponent } from './revenue-chart.component';
@@ -42,14 +42,14 @@ import { RecentOrdersComponent } from './recent-orders.component';
               <span>Refresh</span>
             </button>
             <a
-              routerLink="/dispatch"
+              routerLink="/orders"
               class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#944434] hover:bg-[#7E3729] rounded-xl shadow-xs cursor-pointer transition-colors"
-              data-testid="open-dispatch-btn"
+              data-testid="open-orders-btn"
             >
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
               </svg>
-              <span>Dispatch Hub</span>
+              <span>Orders Pipeline</span>
             </a>
           </div>
         </div>
@@ -61,79 +61,84 @@ import { RecentOrdersComponent } from './recent-orders.component';
               Dashboard
             </h1>
             <p class="text-xs sm:text-[13px] text-neutral-400 mt-2.5 leading-relaxed font-sans max-w-xl">
-              Real-time revenue metrics, order fulfillment pipeline, and fleet dispatch status.
+              Live commerce summary, recognized sales trajectory, and recent order activity.
             </p>
           </div>
 
-          <!-- Right Column: Net Revenue Snapshot (Live Data Connected) -->
-          <div class="w-full sm:w-64 bg-white/[0.04] backdrop-blur-md border border-white/10 rounded-2xl p-5 sm:p-6 shrink-0 self-start lg:self-center shadow-inner">
+          <!-- Right Column: Gross Paid Revenue Snapshot -->
+          <div class="w-full sm:w-72 bg-white/[0.04] backdrop-blur-md border border-white/10 rounded-2xl p-5 sm:p-6 shrink-0 self-start lg:self-center shadow-inner">
             <p class="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">
-              Total Revenue (MTD)
+              Gross Paid Revenue
             </p>
-            <p class="text-2xl sm:text-3xl font-bold font-sans tracking-tight text-white mt-1.5">
-              {{ formattedRevenue() }}
+            <p class="text-2xl sm:text-3xl font-bold font-sans tracking-tight text-white mt-1.5" data-testid="hero-gross-revenue">
+              {{ formattedGrossRevenue() }}
             </p>
-            @if (summaryQuery.data()?.revenueChangePercent !== undefined && summaryQuery.data()?.revenueChangePercent !== null) {
-              <div
-                class="flex items-center gap-1.5 mt-2 text-xs font-semibold"
-                [class]="(summaryQuery.data()?.revenueChangePercent ?? 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'"
-              >
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18" />
-                </svg>
-                <span>{{ (summaryQuery.data()?.revenueChangePercent ?? 0) >= 0 ? '+' : '' }}{{ summaryQuery.data()?.revenueChangePercent }}% vs last month</span>
-              </div>
+            @if (summaryQuery.data(); as summary) {
+              <p class="text-[11px] text-neutral-400 mt-2">
+                Completed refunds: {{ formatUsd(summary.completedRefundAmount) }}
+              </p>
             }
+            <p class="text-[10px] text-neutral-500 mt-1">
+              Cash on Delivery revenue is counted upon delivery.
+            </p>
           </div>
         </div>
       </section>
 
+      @if (summaryQuery.isError()) {
+        <div
+          class="p-4 bg-rose-50 border border-rose-200 rounded-2xl flex items-center justify-between gap-4 text-xs text-rose-800"
+          data-testid="dashboard-summary-error"
+        >
+          <span>{{ summaryErrorMessage() }}</span>
+          <button
+            type="button"
+            (click)="summaryQuery.refetch()"
+            class="px-3 py-1.5 text-xs font-semibold text-rose-900 bg-white border border-rose-300 rounded-lg hover:bg-rose-50 cursor-pointer shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      }
+
       <!-- Stat Cards Grid -->
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
         <app-stat-card
-          title="Total Sales (MTD)"
-          [value]="formattedRevenue()"
-          [trendPercent]="summaryQuery.data()?.revenueChangePercent"
-          trendLabel="vs last month"
-          subtext="Target reached: 91.8% of monthly goal"
+          title="Gross Paid Revenue"
+          [value]="formattedGrossRevenue()"
+          [subtext]="revenueSubtext()"
           icon="currency"
           [loading]="summaryQuery.isLoading()"
         />
 
         <app-stat-card
-          title="Active Orders"
+          title="Total Orders"
           [value]="summaryQuery.data()?.totalOrders ?? 0"
-          [trendPercent]="summaryQuery.data()?.ordersChangePercent"
-          trendLabel="vs last month"
-          subtext="28 packaging & ready for courier"
+          [subtext]="ordersSubtext()"
           icon="orders"
           [loading]="summaryQuery.isLoading()"
         />
 
         <app-stat-card
-          title="Active Fleet"
-          [value]="summaryQuery.data()?.activeCouriers ?? 0"
-          valueSuffix=" Online"
-          highlightBadge="92% Busy"
-          trendLabel="active shift"
-          subtext="Avg delivery: 24.5 min across city"
-          icon="truck"
+          title="Total Users"
+          [value]="summaryQuery.data()?.totalUsers ?? 0"
+          [subtext]="usersSubtext()"
+          icon="users"
           [loading]="summaryQuery.isLoading()"
         />
 
         <app-stat-card
           title="Low Stock Alerts"
-          [value]="summaryQuery.data()?.lowStockItems ?? 0"
-          valueSuffix=" Items"
-          highlightBadge="Immediate"
-          trendLabel="stock rate"
-          subtext="3 items below minimum threshold"
+          [value]="summaryQuery.data()?.lowStockVariantCount ?? 0"
+          valueSuffix=" Variants"
+          [highlightBadge]="(summaryQuery.data()?.lowStockVariantCount ?? 0) > 0 ? 'Low Stock' : ''"
+          [subtext]="lowStockSubtext()"
           icon="alert"
           [loading]="summaryQuery.isLoading()"
         />
       </div>
 
-      <!-- Main Visual Grid: Sales & Demand Chart + Fulfillment Hub -->
+      <!-- Main Visual Grid: Sales & Demand Chart + Recent Orders -->
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8 items-stretch">
         <div class="lg:col-span-2 h-full">
           <app-revenue-chart />
@@ -147,21 +152,59 @@ import { RecentOrdersComponent } from './recent-orders.component';
 })
 export class DashboardPage {
   private readonly analyticsApi = inject(AnalyticsApi);
+  private readonly queryClient = injectQueryClient();
 
   readonly summaryQuery = injectQuery(() => ({
     queryKey: ['admin', 'analytics', 'summary'],
-    queryFn: () => this.analyticsApi.getSummary(),
+    queryFn: () => this.analyticsApi.getSummary(5),
   }));
 
-  formattedRevenue(): string {
-    const rev = this.summaryQuery.data()?.totalRevenue;
-    if (rev === undefined || rev === null) {
+  protected readonly formattedGrossRevenue = computed(() =>
+    this.formatUsd(this.summaryQuery.data()?.grossPaidRevenue),
+  );
+
+  protected readonly revenueSubtext = computed(() => {
+    const s = this.summaryQuery.data();
+    if (!s) return '';
+    return `Paid orders: ${s.paidOrders} • Refunds: ${this.formatUsd(s.completedRefundAmount)}`;
+  });
+
+  protected readonly ordersSubtext = computed(() => {
+    const s = this.summaryQuery.data();
+    if (!s) return '';
+    return `Pending payment: ${s.paymentPendingOrders} • Cancelled: ${s.cancelledOrders}`;
+  });
+
+  protected readonly usersSubtext = computed(() => {
+    const s = this.summaryQuery.data();
+    if (!s) return '';
+    return `Pending refunds: ${s.pendingRefundRequests} • Approved: ${s.approvedRefundRequests}`;
+  });
+
+  protected readonly lowStockSubtext = computed(() => {
+    const threshold = this.summaryQuery.data()?.lowStockThreshold ?? 5;
+    return `Active variants at or below ${threshold} units`;
+  });
+
+  protected readonly summaryErrorMessage = computed(() => {
+    const err = this.summaryQuery.error();
+    return err instanceof Error && err.message
+      ? `Failed to load commerce summary: ${err.message}`
+      : 'Failed to load commerce summary.';
+  });
+
+  protected formatUsd(amount: number | null | undefined): string {
+    if (amount === undefined || amount === null || Number.isNaN(amount)) {
       return '$0.00';
     }
-    return `$${rev.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    return `$${amount.toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
   }
 
   refreshAll(): void {
-    this.summaryQuery.refetch();
+    void this.queryClient.invalidateQueries({ queryKey: ['admin', 'analytics'] });
+    void this.queryClient.invalidateQueries({ queryKey: ['admin', 'orders', 'recent'] });
   }
 }

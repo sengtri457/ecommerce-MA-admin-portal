@@ -1,19 +1,38 @@
 import { HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { from, switchMap } from 'rxjs';
-import { AuthService } from '../auth/auth.service';
+import { AuthTokenProvider } from '../auth/auth-token.provider';
 import { environment } from '../../../environments/environment';
 
+export function generateRequestId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const randomPart = Math.random().toString(36).slice(2, 12);
+  return `req-${Date.now()}-${randomPart}`;
+}
+
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
-  // Never leak admin auth token to other hosts (e.g. Mapbox, CDN, third-party analytics)
+  // Never leak admin auth token or internal request IDs to third-party hosts (e.g. Mapbox, CDNs)
   if (!req.url.startsWith(environment.apiBaseUrl)) {
     return next(req);
   }
 
-  const auth = inject(AuthService);
-  return from(auth.getAccessToken()).pipe(
-    switchMap((token) =>
-      next(token ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }) : req),
-    ),
+  const tokenProvider = inject(AuthTokenProvider);
+
+  return from(tokenProvider.getAccessToken()).pipe(
+    switchMap((token) => {
+      const setHeaders: Record<string, string> = {};
+
+      if (!req.headers.has('X-Request-ID')) {
+        setHeaders['X-Request-ID'] = generateRequestId();
+      }
+
+      if (token && !req.headers.has('Authorization')) {
+        setHeaders['Authorization'] = `Bearer ${token}`;
+      }
+
+      return next(Object.keys(setHeaders).length > 0 ? req.clone({ setHeaders }) : req);
+    }),
   );
 };

@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
+import { AuthService } from '../core/auth/auth.service';
 
 interface NavBadge {
   text: string;
@@ -239,19 +240,19 @@ interface NavGroup {
           [class.justify-center]="isCollapsed()"
           [class.justify-between]="!isCollapsed()"
         >
-          <div class="flex items-center gap-2.5 min-w-0" [title]="isCollapsed() ? 'Bun Sengtri (Lead Store Admin)' : ''">
-            <div class="relative w-8 h-8 rounded-full bg-neutral-800 border border-neutral-700 text-white font-semibold text-xs flex items-center justify-center shrink-0">
-              BS
+          <div class="flex items-center gap-2.5 min-w-0" [title]="isCollapsed() ? displayName() + ' (' + roleLabel() + ')' : ''">
+            <div class="relative w-8 h-8 rounded-full bg-neutral-800 border border-neutral-700 text-white font-semibold text-xs flex items-center justify-center shrink-0" data-testid="sidebar-user-initials">
+              {{ userInitials() }}
               @if (isCollapsed()) {
                 <span class="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-neutral-900"></span>
               }
             </div>
             @if (!isCollapsed()) {
               <div class="min-w-0">
-                <p class="text-xs font-semibold text-white truncate">Bun Sengtri</p>
-                <p class="text-[10px] text-neutral-400 flex items-center gap-1 mt-0.5 truncate">
+                <p class="text-xs font-semibold text-white truncate" data-testid="sidebar-user-name">{{ displayName() }}</p>
+                <p class="text-[10px] text-neutral-400 flex items-center gap-1 mt-0.5 truncate" data-testid="sidebar-user-role">
                   <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"></span>
-                  Lead Store Admin
+                  {{ roleLabel() }}
                 </p>
               </div>
             }
@@ -262,10 +263,46 @@ interface NavGroup {
   `,
 })
 export class AdminSidebarComponent {
+  private readonly auth = inject(AuthService, { optional: true });
+
   readonly isOpen = input(false);
   readonly isCollapsed = input(false);
   readonly closeSidebar = output<void>();
   readonly toggleCollapse = output<void>();
+
+  protected readonly displayName = computed(() => {
+    const profile = typeof this.auth?.profile === 'function' ? this.auth.profile() : null;
+    const fullName = profile?.fullName?.trim();
+    if (fullName) {
+      return fullName;
+    }
+    return profile?.email || 'Administrator';
+  });
+
+  protected readonly roleLabel = computed(() => {
+    const profile = typeof this.auth?.profile === 'function' ? this.auth.profile() : null;
+    switch (profile?.role) {
+      case 'ROLE_ADMIN':
+        return 'Store Admin';
+      case 'ROLE_STAFF':
+        return 'Store Staff';
+      case 'ROLE_COURIER':
+        return 'Courier';
+      case 'ROLE_CUSTOMER':
+        return 'Customer';
+      default:
+        return 'Administrator';
+    }
+  });
+
+  protected readonly userInitials = computed(() => {
+    const name = this.displayName().trim();
+    const parts = name.split(/[\s@._-]+/).filter((p) => p.length > 0);
+    if (parts.length >= 2) {
+      return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    }
+    return name.slice(0, 2).toUpperCase() || 'AD';
+  });
 
   protected readonly navGroups: NavGroup[] = [
     {

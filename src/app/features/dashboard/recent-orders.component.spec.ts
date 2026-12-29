@@ -4,7 +4,6 @@ import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-exper
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { RecentOrdersComponent } from './recent-orders.component';
 import { OrdersApi } from '../../api/orders.api';
-import { Order } from '../../models/order';
 import { PagedResponse } from '../../models/pagination';
 
 describe('RecentOrdersComponent', () => {
@@ -12,29 +11,29 @@ describe('RecentOrdersComponent', () => {
   let component: RecentOrdersComponent;
   let mockOrdersApi: { list: ReturnType<typeof vi.fn> };
 
-  const mockPagedOrders: PagedResponse<Order> = {
+  const mockOrderSummaries: PagedResponse<any> = {
     content: [
       {
-        id: 'ord-1001',
+        orderId: 'ord-uuid-1001',
         orderNumber: 'ORD-2026-1001',
-        customerName: 'Sokha Chan',
-        customerPhone: '+855 12 345 678',
-        deliveryAddress: '#123 St 51, Phnom Penh',
-        totalAmount: 45.0,
+        customerId: 'cust-1',
         status: 'PAID',
-        items: [],
+        itemCount: 2,
+        totalAmount: 45.0,
+        currency: 'USD',
+        paymentMethod: 'BAKONG_KHQR',
         createdAt: '2026-11-07T10:00:00Z',
         updatedAt: '2026-11-07T10:00:00Z',
       },
       {
-        id: 'ord-1002',
+        orderId: 'ord-uuid-1002',
         orderNumber: 'ORD-2026-1002',
-        customerName: 'Bopha Vorn',
-        customerPhone: '+855 12 987 654',
-        deliveryAddress: '#45 St 214, Phnom Penh',
+        customerId: 'cust-2',
+        status: 'PROCESSING',
+        itemCount: 1,
         totalAmount: 89.5,
-        status: 'DISPATCHED',
-        items: [],
+        currency: 'USD',
+        paymentMethod: 'CASH_ON_DELIVERY',
         createdAt: '2026-11-07T11:15:00Z',
         updatedAt: '2026-11-07T11:15:00Z',
       },
@@ -47,16 +46,18 @@ describe('RecentOrdersComponent', () => {
 
   beforeEach(async () => {
     mockOrdersApi = {
-      list: vi.fn().mockResolvedValue(mockPagedOrders),
+      list: vi.fn().mockResolvedValue(mockOrderSummaries),
     };
 
     await TestBed.configureTestingModule({
       imports: [RecentOrdersComponent],
       providers: [
         provideRouter([]),
-        provideTanStackQuery(new QueryClient({
-          defaultOptions: { queries: { retry: false } },
-        })),
+        provideTanStackQuery(
+          new QueryClient({
+            defaultOptions: { queries: { retry: false } },
+          }),
+        ),
         { provide: OrdersApi, useValue: mockOrdersApi },
       ],
     }).compileComponents();
@@ -66,22 +67,51 @@ describe('RecentOrdersComponent', () => {
     fixture.detectChanges();
   });
 
-  it('calls ordersApi.list with size 5 on init', () => {
-    expect(mockOrdersApi.list).toHaveBeenCalledWith({ page: 0, size: 5 });
+  it('calls ordersApi.list with page 0, size 5, and sort createdAt,desc', () => {
+    expect(mockOrdersApi.list).toHaveBeenCalledWith({
+      page: 0,
+      size: 5,
+      sort: 'createdAt,desc',
+    });
   });
 
-  it('renders order rows with order number and total amount', async () => {
+  it('renders verified OrderSummary fields and links each row to /orders?orderId=...', async () => {
     await new Promise((r) => setTimeout(r, 20));
     fixture.detectChanges();
 
     const el: HTMLElement = fixture.nativeElement;
     expect(el.textContent).toContain('ORD-2026-1001');
-    expect(el.textContent).toContain('Sokha Chan');
+    expect(el.textContent).toContain('2 items');
+    expect(el.textContent).toContain('Bakong KHQR');
     expect(el.textContent).toContain('$45.00');
 
     expect(el.textContent).toContain('ORD-2026-1002');
-    expect(el.textContent).toContain('Bopha Vorn');
+    expect(el.textContent).toContain('1 item');
+    expect(el.textContent).toContain('Cash on Delivery');
     expect(el.textContent).toContain('$89.50');
+
+    const link = el.querySelector('[data-testid="view-order-link-ord-uuid-1001"]');
+    expect(link?.getAttribute('href')).toBe('/orders?orderId=ord-uuid-1001');
+  });
+
+  it('renders empty and error states cleanly', async () => {
+    mockOrdersApi.list.mockResolvedValueOnce({
+      content: [],
+      number: 0,
+      size: 5,
+      totalElements: 0,
+      totalPages: 0,
+    });
+    await component.ordersQuery.refetch();
+    await new Promise((r) => setTimeout(r, 20));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-testid="recent-orders-empty"]')).toBeTruthy();
+
+    mockOrdersApi.list.mockRejectedValueOnce(new Error('Network error'));
+    await component.ordersQuery.refetch();
+    await new Promise((r) => setTimeout(r, 20));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-testid="recent-orders-error"]')).toBeTruthy();
   });
 
   it('contains view all link targeting /orders', () => {

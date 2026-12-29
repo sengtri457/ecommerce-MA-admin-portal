@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { DashboardPage } from './dashboard.page';
 import { AnalyticsApi } from '../../api/analytics.api';
 import { OrdersApi } from '../../api/orders.api';
-import { AnalyticsSummary } from '../../models/analytics';
+import { AdminCommerceSummary, AdminSalesAnalytics } from '../../models/analytics';
 
 if (typeof (globalThis as any).ResizeObserver === 'undefined') {
   (globalThis as any).ResizeObserver = class {
@@ -19,28 +19,48 @@ if (typeof (globalThis as any).ResizeObserver === 'undefined') {
 describe('DashboardPage', () => {
   let fixture: ComponentFixture<DashboardPage>;
   let component: DashboardPage;
-  let mockAnalyticsApi: { getSummary: ReturnType<typeof vi.fn>; getRevenueSeries: ReturnType<typeof vi.fn> };
+  let queryClient: QueryClient;
+  let mockAnalyticsApi: {
+    getSummary: ReturnType<typeof vi.fn>;
+    getSalesAnalytics: ReturnType<typeof vi.fn>;
+  };
   let mockOrdersApi: { list: ReturnType<typeof vi.fn> };
 
-  const mockSummary: AnalyticsSummary = {
-    totalRevenue: 24680.75,
-    revenueChangePercent: 12.4,
+  const mockSummary: AdminCommerceSummary = {
     totalOrders: 540,
-    ordersChangePercent: 8.5,
-    activeCouriers: 7,
-    couriersChangePercent: 0,
-    lowStockItems: 4,
-    lowStockChangePercent: -2.1,
+    paymentPendingOrders: 12,
+    paidOrders: 495,
+    cancelledOrders: 24,
+    refundedOrders: 9,
+    grossPaidRevenue: 24680.75,
+    completedRefundAmount: 420.5,
+    pendingRefundRequests: 3,
+    approvedRefundRequests: 1,
+    lowStockVariantCount: 4,
+    lowStockThreshold: 5,
+    totalUsers: 812,
+  };
+
+  const mockAnalytics: AdminSalesAnalytics = {
+    from: '2026-11-30',
+    to: '2026-12-29',
+    timezone: 'Asia/Phnom_Penh',
+    grossSales: 8500,
+    completedRefundAmount: 100,
+    netSales: 8400,
+    totalOrders: 90,
+    paidOrders: 82,
+    cancelledOrders: 6,
+    refundedOrders: 2,
+    averageOrderValue: 103.66,
+    orderStatusCounts: {},
+    dailySales: [],
   };
 
   beforeEach(async () => {
     mockAnalyticsApi = {
       getSummary: vi.fn().mockResolvedValue(mockSummary),
-      getRevenueSeries: vi.fn().mockResolvedValue({
-        range: '30d',
-        currency: 'USD',
-        points: [],
-      }),
+      getSalesAnalytics: vi.fn().mockResolvedValue(mockAnalytics),
     };
 
     mockOrdersApi = {
@@ -53,15 +73,15 @@ describe('DashboardPage', () => {
       }),
     };
 
+    queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
     await TestBed.configureTestingModule({
       imports: [DashboardPage],
       providers: [
         provideRouter([]),
-        provideTanStackQuery(
-          new QueryClient({
-            defaultOptions: { queries: { retry: false } },
-          })
-        ),
+        provideTanStackQuery(queryClient),
         provideEchartsCore({
           echarts: () => import('echarts'),
         }),
@@ -75,34 +95,44 @@ describe('DashboardPage', () => {
     fixture.detectChanges();
   });
 
-  it('renders page header and calls getSummary', () => {
+  it('renders page header and calls getSummary(5)', () => {
     expect(fixture.nativeElement.textContent).toContain('Dashboard');
-    expect(mockAnalyticsApi.getSummary).toHaveBeenCalled();
+    expect(mockAnalyticsApi.getSummary).toHaveBeenCalledWith(5);
   });
 
-  it('renders stat cards with summary data', async () => {
+  it('renders real backend KPI metrics with zero fabricated subtexts or percentages', async () => {
     await new Promise((r) => setTimeout(r, 20));
     fixture.detectChanges();
 
     const el: HTMLElement = fixture.nativeElement;
     expect(el.textContent).toContain('$24,680.75');
     expect(el.textContent).toContain('540');
-    expect(el.textContent).toContain('7');
-    expect(el.textContent).toContain('4');
+    expect(el.textContent).toContain('812');
+    expect(el.textContent).toContain('4 Variants');
+    expect(el.textContent).not.toContain('91.8%');
+    expect(el.textContent).not.toContain('28 packaging');
+    expect(el.textContent).not.toContain('92% Busy');
+    expect(el.textContent).not.toContain('24.5 min');
   });
 
-  it('renders quick operational links', () => {
-    const el: HTMLElement = fixture.nativeElement;
-    const dispatchBtn = el.querySelector('[data-testid="open-dispatch-btn"]');
-    expect(dispatchBtn).toBeTruthy();
-    expect(dispatchBtn?.getAttribute('href')).toBe('/dispatch');
+  it('renders error banner when summary API fails', async () => {
+    mockAnalyticsApi.getSummary.mockRejectedValueOnce(new Error('Backend down'));
+    await component.summaryQuery.refetch();
+    await new Promise((r) => setTimeout(r, 20));
+    fixture.detectChanges();
+
+    const errBanner = fixture.nativeElement.querySelector('[data-testid="dashboard-summary-error"]');
+    expect(errBanner?.textContent).toContain('Backend down');
   });
 
-  it('calls refetch when refresh button is clicked', async () => {
-    const spy = vi.spyOn(component.summaryQuery, 'refetch');
-    const refreshBtn: HTMLButtonElement = fixture.nativeElement.querySelector('[data-testid="refresh-dashboard-btn"]');
+  it('invalidates summary, analytics, and recent orders queries when refreshAll is clicked', () => {
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+    const refreshBtn: HTMLButtonElement = fixture.nativeElement.querySelector(
+      '[data-testid="refresh-dashboard-btn"]',
+    );
     refreshBtn.click();
 
-    expect(spy).toHaveBeenCalled();
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['admin', 'analytics'] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['admin', 'orders', 'recent'] });
   });
 });

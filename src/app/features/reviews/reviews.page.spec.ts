@@ -1,44 +1,84 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { provideTanStackQuery, QueryClient } from '@tanstack/angular-query-experimental';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { ReviewsPage } from './reviews.page';
 import { ReviewsApi } from '../../api/reviews.api';
-import { ProductReview } from '../../models/review';
+import { AdminReview } from '../../models/review';
+import { ConfirmDialogService } from '../../shared/confirm-dialog/confirm-dialog.service';
+import { ToastService } from '../../shared/toast/toast.service';
+import { ReviewsPage } from './reviews.page';
 
 describe('ReviewsPage', () => {
   let fixture: ComponentFixture<ReviewsPage>;
   let component: ReviewsPage;
+
   let mockApi: {
     list: ReturnType<typeof vi.fn>;
-    moderate: ReturnType<typeof vi.fn>;
+    delete: ReturnType<typeof vi.fn>;
+  };
+  let mockConfirmDialog: { open: ReturnType<typeof vi.fn> };
+  let mockToast: {
+    success: ReturnType<typeof vi.fn>;
+    error: ReturnType<typeof vi.fn>;
+    info: ReturnType<typeof vi.fn>;
+    warning: ReturnType<typeof vi.fn>;
   };
 
-  const mockReviews: ProductReview[] = [
-    {
-      id: 'rev-1',
-      productId: 'prod-001',
-      productTitle: 'Classic Cotton Oversized Tee',
-      customerName: 'Bopha Vorn',
-      rating: 5,
-      title: 'Flawless fit',
-      comment: 'Very premium cotton.',
-      status: 'PENDING',
-      verifiedPurchase: true,
-      createdAt: '2026-11-04',
-    },
-  ];
+  const mockReview: AdminReview = {
+    id: 'rev-uuid-1',
+    productId: 101,
+    productTitle: 'Classic Cotton Oversized Tee',
+    userId: 'user-uuid-1',
+    reviewerName: 'Bopha Vorn',
+    rating: 4,
+    title: 'Nice fabric',
+    comment: 'Breathable cotton and accurate sizing.',
+    verifiedPurchase: true,
+    createdAt: '2026-11-05T10:00:00Z',
+    updatedAt: '2026-11-05T10:00:00Z',
+  };
+
+  async function flush(): Promise<void> {
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 60));
+    fixture.detectChanges();
+  }
 
   beforeEach(() => {
     mockApi = {
-      list: vi.fn().mockResolvedValue(mockReviews),
-      moderate: vi.fn().mockResolvedValue({ ...mockReviews[0], status: 'APPROVED' }),
+      list: vi.fn().mockResolvedValue({
+        content: [mockReview],
+        totalElements: 1,
+        totalPages: 1,
+        size: 20,
+        number: 0,
+      }),
+      delete: vi.fn().mockResolvedValue(undefined),
+    };
+
+    mockConfirmDialog = {
+      open: vi.fn().mockResolvedValue(true),
+    };
+
+    mockToast = {
+      success: vi.fn(),
+      error: vi.fn(),
+      info: vi.fn(),
+      warning: vi.fn(),
     };
 
     TestBed.configureTestingModule({
       imports: [ReviewsPage],
       providers: [
-        provideTanStackQuery(new QueryClient()),
+        provideRouter([]),
+        provideTanStackQuery(
+          new QueryClient({
+            defaultOptions: { queries: { retry: false } },
+          }),
+        ),
         { provide: ReviewsApi, useValue: mockApi },
+        { provide: ConfirmDialogService, useValue: mockConfirmDialog },
+        { provide: ToastService, useValue: mockToast },
       ],
     });
 
@@ -47,19 +87,56 @@ describe('ReviewsPage', () => {
     fixture.detectChanges();
   });
 
-  it('renders page header and customer reviews', () => {
-    const el = fixture.nativeElement;
-    expect(el.querySelector('h1').textContent).toContain('Customer Product Reviews');
-    expect(component.reviews().length).toBeGreaterThanOrEqual(1);
+  it('renders reviewerName without unsupported Approve/Flag moderation controls', async () => {
+    await flush();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Bopha Vorn');
+    expect(el.textContent).toContain('Classic Cotton Oversized Tee');
+    expect(el.textContent).not.toContain('Approve Review');
+    expect(el.textContent).not.toContain('Flag as Inappropriate');
+    expect(el.textContent).not.toContain('Pending Moderation');
   });
 
-  it('updates selectedFilter when filter tab is clicked', () => {
-    component.selectedFilter.set('APPROVED');
-    expect(component.selectedFilter()).toBe('APPROVED');
+  it('filters by minRating and maxRating and never falls back to mock reviews when empty', async () => {
+    await flush();
+
+    mockApi.list.mockResolvedValueOnce({
+      content: [],
+      totalElements: 0,
+      totalPages: 0,
+      size: 20,
+      number: 0,
+    });
+    component.onMinRatingChange(4);
+    component.onMaxRatingChange(5);
+    await flush();
+
+    expect(mockApi.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        minRating: 4,
+        maxRating: 5,
+        page: 0,
+        size: 20,
+      }),
+      expect.any(AbortSignal),
+    );
+    expect(component.reviews()).toEqual([]);
+    expect(fixture.nativeElement.querySelector('[data-testid="reviews-empty"]')).toBeTruthy();
   });
 
-  it('calls moderate API when approving a review', async () => {
-    await component.moderate('rev-1', 'APPROVED');
-    expect(mockApi.moderate).toHaveBeenCalledWith('rev-1', 'APPROVED');
+  it('deletes a review only after ConfirmDialog confirmation', async () => {
+    await flush();
+
+    await component.confirmDelete(mockReview);
+    expect(mockConfirmDialog.open).toHaveBeenCalledWith(
+      expect.objectContaining({ danger: true }),
+    );
+    expect(mockApi.delete).toHaveBeenCalledWith('rev-uuid-1');
+
+    mockApi.delete.mockClear();
+    mockConfirmDialog.open.mockResolvedValueOnce(false);
+    await component.confirmDelete(mockReview);
+    expect(mockApi.delete).not.toHaveBeenCalled();
   });
 });

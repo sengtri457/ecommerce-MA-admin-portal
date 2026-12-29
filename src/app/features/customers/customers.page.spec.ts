@@ -1,114 +1,195 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
+import { provideTanStackQuery, QueryClient } from '@tanstack/angular-query-experimental';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { CustomersPage } from './customers.page';
 import { CustomersApi } from '../../api/customers.api';
-import { Customer, CustomerDetail } from '../../models/customer';
-import { PagedResponse } from '../../models/pagination';
+import { OrdersApi } from '../../api/orders.api';
+import { AdminUser } from '../../models/customer';
+import { OrderSummary } from '../../models/order';
+import { CustomersPage } from './customers.page';
 
 describe('CustomersPage', () => {
   let fixture: ComponentFixture<CustomersPage>;
   let component: CustomersPage;
   let router: Router;
+
   let mockCustomersApi: {
     list: ReturnType<typeof vi.fn>;
     getById: ReturnType<typeof vi.fn>;
   };
-
-  const mockCustomer: Customer = {
-    id: 'cust-001',
-    name: 'Sokha Chan',
-    email: 'sokha.chan@example.com',
-    phone: '+855 12 345 678',
-    totalOrders: 6,
-    lifetimeSpend: 312.5,
-    createdAt: '2026-08-14T08:30:00Z',
+  let mockOrdersApi: {
+    list: ReturnType<typeof vi.fn>;
   };
 
-  const mockDetail: CustomerDetail = {
-    ...mockCustomer,
-    recentOrders: [
-      {
-        id: 'ord-1001',
-        orderNumber: 'ORD-2026-1001',
-        totalAmount: 48.5,
-        status: 'PAID',
-        createdAt: '2026-11-07T12:00:00Z',
-      },
-    ],
+  const mockUser: AdminUser = {
+    id: 'user-uuid-001',
+    email: 'bopha.vorn@example.com',
+    fullName: 'Bopha Vorn',
+    phoneNumber: '+855 12 887 766',
+    avatarUrl: null,
+    tier: 'GOLD',
+    role: 'ROLE_CUSTOMER',
+    active: true,
+    ordersCount: null,
+    wishlistCount: null,
+    addressesCount: null,
+    createdAt: '2026-09-01T10:00:00Z',
+    updatedAt: '2026-11-01T10:00:00Z',
   };
 
-  const mockPaged: PagedResponse<Customer> = {
-    content: [mockCustomer],
-    totalElements: 1,
-    totalPages: 1,
-    size: 50,
-    number: 0,
+  const mockOrder: OrderSummary = {
+    orderId: 'ord-uuid-1001',
+    orderNumber: 'ORD-2026-1001',
+    customerId: 'user-uuid-001',
+    status: 'DELIVERED',
+    itemCount: 2,
+    totalAmount: 48.5,
+    currency: 'USD',
+    paymentMethod: 'BAKONG_KHQR',
+    createdAt: '2026-11-07T12:30:00Z',
+    updatedAt: '2026-11-07T14:00:00Z',
   };
 
-  beforeEach(async () => {
+  async function flush(): Promise<void> {
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 60));
+    fixture.detectChanges();
+  }
+
+  beforeEach(() => {
     mockCustomersApi = {
-      list: vi.fn().mockResolvedValue(mockPaged),
-      getById: vi.fn().mockResolvedValue(mockDetail),
+      list: vi.fn().mockResolvedValue({
+        content: [mockUser],
+        totalElements: 25,
+        totalPages: 2,
+        size: 20,
+        number: 0,
+      }),
+      getById: vi.fn().mockResolvedValue(mockUser),
     };
 
-    await TestBed.configureTestingModule({
+    mockOrdersApi = {
+      list: vi.fn().mockResolvedValue({
+        content: [mockOrder],
+        totalElements: 1,
+        totalPages: 1,
+        size: 10,
+        number: 0,
+      }),
+    };
+
+    TestBed.configureTestingModule({
       imports: [CustomersPage],
       providers: [
-        provideRouter([{ path: 'orders', component: class {} as any }]),
+        provideRouter([]),
         provideTanStackQuery(
           new QueryClient({
             defaultOptions: { queries: { retry: false } },
-          })
+          }),
         ),
         { provide: CustomersApi, useValue: mockCustomersApi },
+        { provide: OrdersApi, useValue: mockOrdersApi },
       ],
-    }).compileComponents();
+    });
 
+    router = TestBed.inject(Router);
     fixture = TestBed.createComponent(CustomersPage);
     component = fixture.componentInstance;
-    router = TestBed.inject(Router);
     fixture.detectChanges();
   });
 
-  it('renders page header and calls customersApi.list', () => {
-    expect(fixture.nativeElement.textContent).toContain('Customers');
-    expect(mockCustomersApi.list).toHaveBeenCalled();
+  it('fetches ROLE_CUSTOMER users and renders verified UserResponse fields without fabricated LTV', async () => {
+    await flush();
+
+    expect(mockCustomersApi.list).toHaveBeenCalledWith(
+      expect.objectContaining({
+        role: 'ROLE_CUSTOMER',
+        page: 0,
+        size: 20,
+        sort: 'createdAt,desc',
+      }),
+      expect.any(AbortSignal),
+    );
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Bopha Vorn');
+    expect(el.textContent).toContain('bopha.vorn@example.com');
+    expect(el.textContent).toContain('+855 12 887 766');
+    expect(el.textContent).toContain('GOLD');
+    expect(el.textContent).not.toContain('Lifetime Spend');
   });
 
-  it('renders customer row with name, phone, and spend', async () => {
-    await new Promise((r) => setTimeout(r, 20));
-    fixture.detectChanges();
+  it('supports server-side pagination and active status filters', async () => {
+    await flush();
 
-    const el: HTMLElement = fixture.nativeElement;
-    expect(el.textContent).toContain('Sokha Chan');
-    expect(el.textContent).toContain('sokha.chan@example.com');
-    expect(el.textContent).toContain('+855 12 345 678');
-    expect(el.textContent).toContain('$312.50');
+    component.nextPage();
+    await flush();
+    expect(mockCustomersApi.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 1, role: 'ROLE_CUSTOMER' }),
+      expect.any(AbortSignal),
+    );
+
+    component.onActiveFilterChange('INACTIVE');
+    await flush();
+    expect(component.pageIndex()).toBe(0);
+    expect(mockCustomersApi.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ active: false, page: 0 }),
+      expect.any(AbortSignal),
+    );
   });
 
-  it('opens customer detail drawer when a customer is clicked', async () => {
-    await new Promise((r) => setTimeout(r, 20));
+  it('loads user detail and real recent orders via OrdersApi on drawer open, and drills down with customerId', async () => {
+    await flush();
+    const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    component.selectCustomer(mockUser);
+    await flush();
+
+    expect(mockCustomersApi.getById).toHaveBeenCalledWith('user-uuid-001', expect.any(AbortSignal));
+    expect(mockOrdersApi.list).toHaveBeenCalledWith(
+      expect.objectContaining({
+        customerId: 'user-uuid-001',
+        page: 0,
+        size: 10,
+        sort: 'createdAt,desc',
+      }),
+      expect.any(AbortSignal),
+    );
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="customer-recent-orders"]')?.textContent).toContain(
+      'ORD-2026-1001',
+    );
+
+    component.drillDownToOrders(mockUser.id);
+    expect(navSpy).toHaveBeenCalledWith(['/orders'], {
+      queryParams: { customerId: 'user-uuid-001' },
+    });
+
+    component.closeDrawer();
     fixture.detectChanges();
-
-    component.selectCustomer(mockCustomer);
-    fixture.detectChanges();
-
-    expect(component.selectedCustomer()).toEqual(mockCustomer);
-    expect(mockCustomersApi.getById).toHaveBeenCalledWith('cust-001');
-
-    await new Promise((r) => setTimeout(r, 20));
-    fixture.detectChanges();
-
-    const el: HTMLElement = fixture.nativeElement;
-    expect(el.textContent).toContain('ORD-2026-1001');
-    expect(el.textContent).toContain('$48.50');
+    expect(component.selectedCustomerId()).toBeNull();
   });
 
-  it('drillDownToOrders navigates to /orders with search query', () => {
-    const navigateSpy = vi.spyOn(router, 'navigate');
-    component.drillDownToOrders(mockCustomer);
-    expect(navigateSpy).toHaveBeenCalledWith(['/orders'], { queryParams: { search: 'Sokha Chan' } });
+  it('renders error and empty states cleanly', async () => {
+    mockCustomersApi.list.mockRejectedValueOnce(new Error('Users endpoint down'));
+    component.onActiveFilterChange('ACTIVE');
+    await flush();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="customers-error"]')?.textContent).toContain(
+      'Users endpoint down',
+    );
+
+    mockCustomersApi.list.mockResolvedValueOnce({
+      content: [],
+      totalElements: 0,
+      totalPages: 0,
+      size: 20,
+      number: 0,
+    });
+    component.onActiveFilterChange('INACTIVE');
+    await flush();
+    expect(el.querySelector('[data-testid="customers-empty"]')).toBeTruthy();
   });
 });
