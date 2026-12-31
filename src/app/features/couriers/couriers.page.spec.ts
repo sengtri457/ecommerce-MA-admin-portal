@@ -4,6 +4,7 @@ import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-exper
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { CouriersPage } from './couriers.page';
 import { CouriersApi } from '../../api/couriers.api';
+import { DEFAULT_FEATURE_FLAGS, FEATURE_FLAGS } from '../../core/config/feature-flags';
 import { Courier } from '../../models/courier';
 import { PagedResponse } from '../../models/pagination';
 
@@ -63,6 +64,10 @@ describe('CouriersPage', () => {
           })
         ),
         { provide: CouriersApi, useValue: mockCouriersApi },
+        {
+          provide: FEATURE_FLAGS,
+          useValue: { ...DEFAULT_FEATURE_FLAGS, couriersEnabled: true },
+        },
       ],
     }).compileComponents();
 
@@ -120,5 +125,29 @@ describe('CouriersPage', () => {
       plateNumber: '1FK-8891',
     });
     expect(component.showOnboardModal()).toBe(false);
+  });
+
+  it('renders deferred notice and skips HTTP requests when couriersEnabled is false (default)', async () => {
+    TestBed.resetTestingModule();
+    const listSpy = vi.fn();
+
+    await TestBed.configureTestingModule({
+      imports: [CouriersPage],
+      providers: [
+        provideRouter([]),
+        provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } })),
+        { provide: CouriersApi, useValue: { list: listSpy, toggleShift: vi.fn(), create: vi.fn() } },
+      ],
+    }).compileComponents();
+
+    const gatedFixture = TestBed.createComponent(CouriersPage);
+    gatedFixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 20));
+    gatedFixture.detectChanges();
+
+    expect(
+      gatedFixture.nativeElement.querySelector('[data-testid="couriers-feature-deferred"]'),
+    ).not.toBeNull();
+    expect(listSpy).not.toHaveBeenCalled();
   });
 });

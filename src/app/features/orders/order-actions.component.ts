@@ -8,313 +8,253 @@ import {
   signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Router, RouterLink } from '@angular/router';
+import { FormsModule } from '@angular/forms';
 import {
   injectMutation,
   injectQueryClient,
 } from '@tanstack/angular-query-experimental';
+import { OrdersApi } from '../../api/orders.api';
+import { normalizeApiError } from '../../core/http/api-adapter';
 import {
-  Order,
-  ORDER_TRANSITIONS,
+  AdminPaymentDetail,
+  OrderDetail,
   OrderStatus,
   OrderTransitionAction,
+  getAllowedOrderTransitions,
+  isCashOnDelivery,
 } from '../../models/order';
-import { CourierSuggestion } from '../../models/courier';
-import { OrdersApi } from '../../api/orders.api';
 import { ConfirmDialogService } from '../../shared/confirm-dialog/confirm-dialog.service';
 import { ToastService } from '../../shared/toast/toast.service';
 
 @Component({
   selector: 'app-order-actions',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="flex flex-wrap items-center gap-2">
-      <!-- Standard Action Buttons from ORDER_TRANSITIONS -->
-      @for (action of allowedTransitions(); track action.to) {
-        @if (action.to === 'DISPATCHED') {
-          <!-- Assign Courier Trigger -->
+    <div class="space-y-3">
+      @if (actionError()) {
+        <div
+          class="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start justify-between gap-2"
+          data-testid="order-action-error"
+        >
+          <span>{{ actionError() }}</span>
           <button
             type="button"
-            (click)="openCourierPicker()"
-            [disabled]="isBusy()"
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg text-white bg-neutral-900 hover:bg-neutral-800 disabled:opacity-50 transition-colors shadow-xs cursor-pointer"
+            (click)="actionError.set(null)"
+            class="text-rose-500 hover:text-rose-800 font-semibold cursor-pointer shrink-0"
+            aria-label="Dismiss error"
           >
-            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
-            </svg>
-            {{ action.label }}
+            &times;
           </button>
-        } @else if (action.danger) {
-          <!-- Destructive Action Button (Cancel / Refund) -->
-          <button
-            type="button"
-            (click)="onDangerousAction(action)"
+        </div>
+      }
+
+      @if (hasTransitionActions()) {
+        <div>
+          <label for="order-action-note" class="block text-[11px] font-medium text-neutral-600 mb-1">
+            Admin Note (optional, max 500 characters)
+          </label>
+          <input
+            id="order-action-note"
+            type="text"
+            maxlength="500"
+            [ngModel]="actionNote()"
+            (ngModelChange)="actionNote.set($event)"
             [disabled]="isBusy()"
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 disabled:opacity-50 transition-colors cursor-pointer"
-          >
-            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-            {{ action.label }}
-          </button>
-        } @else {
-          <!-- Standard State Progression Button -->
-          <button
-            type="button"
-            (click)="executeTransition(action.to)"
-            [disabled]="isBusy()"
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg text-neutral-800 bg-neutral-100 hover:bg-neutral-200 border border-neutral-300 disabled:opacity-50 transition-colors cursor-pointer"
-          >
-            @if (action.to === 'PAID') {
-              <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            placeholder="Add an audit note for this status change..."
+            data-testid="order-action-note-input"
+            class="w-full px-3 py-1.5 text-xs bg-white border border-neutral-300 rounded-lg text-neutral-800 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-neutral-900 disabled:opacity-50"
+          />
+        </div>
+      }
+
+      <div class="flex flex-wrap items-center gap-2">
+        @for (action of allowedTransitions(); track action.to + ':' + (action.kind ?? 'transition')) {
+          @if (action.kind === 'reconcile') {
+            <button
+              type="button"
+              (click)="reconcilePayment()"
+              [disabled]="isBusy()"
+              data-testid="reconcile-payment-btn"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+            >
+              <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
-            } @else if (action.to === 'READY_FOR_PICKUP') {
-              <svg class="w-3.5 h-3.5 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
-              </svg>
-            } @else if (action.to === 'OUT_FOR_DELIVERY') {
-              <svg class="w-3.5 h-3.5 text-purple-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
-              </svg>
-            } @else if (action.to === 'DELIVERED') {
-              <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-              </svg>
-            } @else {
-              <svg class="w-3.5 h-3.5 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
-              </svg>
-            }
-            {{ action.label }}
-          </button>
-        }
-      }
-
-      <!-- Dispatched or Out for Delivery: Open Live Tracker Link -->
-      @if (order().status === 'DISPATCHED' || order().status === 'OUT_FOR_DELIVERY') {
-        <a
-          [routerLink]="['/dispatch']"
-          [queryParams]="{ orderId: order().id }"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition-colors cursor-pointer"
-        >
-          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-          </svg>
-          Open Live Tracker
-        </a>
-      }
-
-      <!-- Delivered / Completed -->
-      @if (order().status === 'DELIVERED') {
-        <span class="inline-flex items-center gap-1 text-xs text-neutral-500 font-medium">
-          <svg class="w-4 h-4 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-          </svg>
-          Delivered
-        </span>
-      }
-
-      <!-- Cancelled -->
-      @if (order().status === 'CANCELLED') {
-        <span class="inline-flex items-center gap-1 text-xs text-neutral-400">
-          Order Cancelled
-        </span>
-      }
-
-      <!-- Refunded -->
-      @if (order().status === 'REFUNDED') {
-        <span class="inline-flex items-center gap-1 text-xs text-neutral-500 font-medium">
-          <svg class="w-4 h-4 text-neutral-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 15v-1a4 4 0 00-4-4H4m0 0l3-3m-3 3l3 3m5 6h4a2 2 0 002-2V7a2 2 0 00-2-2H9a2 2 0 00-2 2v2" />
-          </svg>
-          Order Refunded
-        </span>
-      }
-
-      <!-- Loading Indicator -->
-      @if (isBusy()) {
-        <span class="inline-flex items-center text-xs text-neutral-500 animate-pulse">
-          Updating...
-        </span>
-      }
-    </div>
-
-    <!-- Modal / Sheet for Courier Assignment -->
-    @if (showCourierPicker()) {
-      <div
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="courier-modal-title"
-      >
-        <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full border border-neutral-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-          <div class="px-6 py-4 border-b border-neutral-200 flex items-center justify-between bg-neutral-50/70">
-            <div>
-              <h3 id="courier-modal-title" class="text-base font-semibold text-neutral-900">Assign Courier</h3>
-              <p class="text-xs text-neutral-500 mt-0.5">Order {{ order().orderNumber }} &bull; {{ order().deliveryAddress }}</p>
-            </div>
+              {{ action.label }}
+            </button>
+          } @else if (action.danger) {
             <button
               type="button"
-              (click)="closeCourierPicker()"
-              class="text-neutral-400 hover:text-neutral-600 p-1 rounded-lg transition-colors cursor-pointer"
-              aria-label="Close"
+              (click)="onDangerousAction(action)"
+              [disabled]="isBusy()"
+              [attr.data-testid]="'order-action-' + action.to"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
-              <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
+              {{ action.label }}
             </button>
-          </div>
-
-          <div class="p-6 space-y-4 max-h-[60vh] overflow-y-auto">
-            @if (loadingSuggestions()) {
-              <div class="space-y-3 py-4">
-                <div class="h-14 bg-neutral-100 rounded-xl animate-pulse"></div>
-                <div class="h-14 bg-neutral-100 rounded-xl animate-pulse"></div>
-              </div>
-            } @else if (suggestions().length === 0) {
-              <div class="py-8 text-center text-neutral-500 text-sm">
-                No active couriers available right now.
-              </div>
-            } @else {
-              <div class="text-xs font-medium text-neutral-500 uppercase tracking-wider">
-                Closest Suggested Couriers (Backend Dispatched)
-              </div>
-              <div class="space-y-2">
-                @for (c of suggestions(); track c.id) {
-                  <div
-                    class="p-3 border rounded-xl flex items-center justify-between gap-3 transition-colors hover:border-neutral-400"
-                    [class.border-neutral-900]="selectedCourierId() === c.id"
-                    [class.bg-neutral-50]="selectedCourierId() === c.id"
-                    [class.border-neutral-200]="selectedCourierId() !== c.id"
-                    (click)="selectedCourierId.set(c.id)"
-                    role="button"
-                    tabindex="0"
-                  >
-                    <div class="flex items-center gap-3">
-                      <div class="w-10 h-10 rounded-full bg-neutral-100 flex items-center justify-center font-semibold text-neutral-800 text-xs">
-                        @if (c.vehicleType === 'SCOOTER') {
-                          🛵
-                        } @else {
-                          🚐
-                        }
-                      </div>
-                      <div>
-                        <div class="flex items-center gap-2">
-                          <span class="font-medium text-sm text-neutral-900">{{ c.name }}</span>
-                          <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-600 border border-neutral-200">
-                            {{ c.plateNumber }}
-                          </span>
-                        </div>
-                        <div class="text-xs text-neutral-500 flex items-center gap-2 mt-0.5">
-                          <span>{{ c.phone }}</span>
-                          <span>&bull;</span>
-                          <span class="font-medium text-neutral-700">{{ c.distanceKm }} km away</span>
-                          <span>&bull;</span>
-                          <span class="text-emerald-600">~{{ c.estimatedArrivalMinutes }}m ETA</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div class="flex items-center">
-                      <input
-                        type="radio"
-                        name="courierSelection"
-                        [checked]="selectedCourierId() === c.id"
-                        (change)="selectedCourierId.set(c.id)"
-                        class="w-4 h-4 text-neutral-900 focus:ring-neutral-900"
-                      />
-                    </div>
-                  </div>
-                }
-              </div>
-            }
-          </div>
-
-          <div class="px-6 py-4 border-t border-neutral-200 bg-neutral-50 flex items-center justify-end gap-3">
+          } @else {
             <button
               type="button"
-              (click)="closeCourierPicker()"
-              class="px-4 py-2 text-xs font-medium text-neutral-700 hover:bg-neutral-200 rounded-lg transition-colors cursor-pointer"
+              (click)="executeTransition(action.to)"
+              [disabled]="isBusy()"
+              [attr.data-testid]="'order-action-' + action.to"
+              [class]="
+                action.to === 'DISPATCHED'
+                  ? 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg text-white bg-neutral-900 hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-xs cursor-pointer'
+                  : 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg text-neutral-800 bg-neutral-100 hover:bg-neutral-200 border border-neutral-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer'
+              "
             >
-              Cancel
+              {{ action.label }}
             </button>
-            <button
-              type="button"
-              (click)="confirmCourierAssignment()"
-              [disabled]="!selectedCourierId() || isAssigning()"
-              class="px-4 py-2 text-xs font-medium text-white bg-neutral-900 hover:bg-neutral-800 disabled:opacity-50 rounded-lg transition-colors cursor-pointer shadow-xs"
-            >
-              Assign & Dispatch
-            </button>
-          </div>
-        </div>
+          }
+        }
+
+        @if (order().status === 'DELIVERED') {
+          <span class="inline-flex items-center gap-1 text-xs text-emerald-700 font-medium">
+            <svg class="w-4 h-4 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+            </svg>
+            Delivered
+          </span>
+        }
+
+        @if (order().status === 'CANCELLED') {
+          <span class="inline-flex items-center gap-1 text-xs text-neutral-500">
+            Order Cancelled
+          </span>
+        }
+
+        @if (order().status === 'REFUNDED') {
+          <span class="inline-flex items-center gap-1 text-xs text-neutral-500 font-medium">
+            Order Refunded
+          </span>
+        }
+
+        @if (isBusy()) {
+          <span class="inline-flex items-center text-xs text-neutral-500 animate-pulse" data-testid="order-action-busy">
+            Updating...
+          </span>
+        }
       </div>
-    }
+
+      @if (order().status === 'OUT_FOR_DELIVERY' && isCodOrder()) {
+        <p class="text-[11px] text-neutral-500" data-testid="cod-delivery-settlement-note">
+          Confirming delivery automatically settles this Cash on Delivery payment as PAID.
+        </p>
+      }
+
+      @if (isCodOrder() && isPreDeliveryCodRefundRestricted()) {
+        <p class="text-[11px] text-neutral-500" data-testid="cod-refund-policy-note">
+          Cash on Delivery orders cannot be refunded before delivery. Cancel the order instead.
+        </p>
+      }
+    </div>
   `,
 })
 export class OrderActionsComponent {
   private readonly api = inject(OrdersApi);
   private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly qc = injectQueryClient();
-  private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
 
-  readonly order = input.required<Order>();
-  readonly statusChanged = output<{ id: string; status: OrderStatus }>();
+  readonly order = input.required<OrderDetail>();
+  readonly orderUpdated = output<OrderDetail>();
+  readonly reconciled = output<AdminPaymentDetail>();
 
-  protected readonly allowedTransitions = computed(() => {
-    return ORDER_TRANSITIONS[this.order().status] ?? [];
+  readonly actionNote = signal<string>('');
+  readonly actionError = signal<string | null>(null);
+
+  protected readonly isCodOrder = computed(() =>
+    isCashOnDelivery(this.order().paymentMethod),
+  );
+
+  protected readonly isPreDeliveryCodRefundRestricted = computed(() => {
+    const status = this.order().status;
+    return status === 'PAID' || status === 'PROCESSING' || status === 'READY_FOR_PICKUP';
   });
 
-  // Courier Picker State
-  protected readonly showCourierPicker = signal<boolean>(false);
-  protected readonly loadingSuggestions = signal<boolean>(false);
-  protected readonly suggestions = signal<CourierSuggestion[]>([]);
-  protected readonly selectedCourierId = signal<string | null>(null);
-  protected readonly isAssigning = signal<boolean>(false);
+  protected readonly allowedTransitions = computed<OrderTransitionAction[]>(() =>
+    getAllowedOrderTransitions(this.order().status, this.order().paymentMethod),
+  );
 
-  // TanStack Query Mutation for status transition
+  protected readonly hasTransitionActions = computed<boolean>(() =>
+    this.allowedTransitions().some((a) => a.kind !== 'reconcile'),
+  );
+
   protected readonly transitionMutation = injectMutation(() => ({
-    mutationFn: (v: { id: string; to: OrderStatus }) => this.api.transition(v.id, v.to),
+    mutationFn: (v: { orderId: string; to: OrderStatus; note?: string }) =>
+      this.api.transition(v.orderId, v.to, v.note),
     onSuccess: (updated) => {
-      this.qc.invalidateQueries({ queryKey: ['orders'] });
-      this.statusChanged.emit({ id: updated.id, status: updated.status });
-      this.toast.success(`Order #${this.order().orderNumber} status changed to ${updated.status}`);
+      this.actionError.set(null);
+      this.actionNote.set('');
+      this.invalidateOrderCaches(updated.orderId);
+      this.orderUpdated.emit(updated);
+      this.toast.success(`Order #${updated.orderNumber} status updated to ${updated.status}.`);
     },
-    onError: (err: any) => {
-      this.toast.error(err?.message || 'Failed to update order status');
+    onError: (err: unknown) => {
+      const apiErr = normalizeApiError(err);
+      this.actionError.set(apiErr.message);
+      this.toast.error(apiErr.message);
     },
   }));
 
-  // TanStack Query Mutation for courier assignment
-  protected readonly assignMutation = injectMutation(() => ({
-    mutationFn: (v: { orderId: string; courierId: string }) =>
-      this.api.assignCourier(v.orderId, v.courierId),
-    onSuccess: (updated) => {
-      this.qc.invalidateQueries({ queryKey: ['orders'] });
-      this.statusChanged.emit({ id: updated.id, status: updated.status });
-      this.toast.success(`Courier assigned to Order #${this.order().orderNumber}`);
-      this.closeCourierPicker();
+  protected readonly reconcileMutation = injectMutation(() => ({
+    mutationFn: (orderId: string) => this.api.reconcilePayment(orderId),
+    onSuccess: (payment) => {
+      this.actionError.set(null);
+      this.invalidateOrderCaches(payment.orderId);
+      this.reconciled.emit(payment);
+      if (payment.orderStatus === 'PAID' || payment.paymentStatus === 'PAID') {
+        this.toast.success(
+          `Payment reconciled for Order #${payment.orderNumber}. Order is now PAID.`,
+        );
+      } else {
+        this.toast.info(
+          `Reconciliation completed: payment is ${payment.paymentStatus}, order status is ${payment.orderStatus}.`,
+        );
+      }
     },
-    onError: (err: any) => {
-      this.toast.error(err?.message || 'Failed to assign courier');
+    onError: (err: unknown) => {
+      const apiErr = normalizeApiError(err);
+      const message =
+        apiErr.status === 503
+          ? 'Bakong KHQR reconciliation is currently unavailable on the backend (503). Verify BAKONG_API_TOKEN configuration.'
+          : apiErr.message;
+      this.actionError.set(message);
+      this.toast.error(message);
     },
   }));
 
-  protected readonly isBusy = computed(() => {
-    return this.transitionMutation.isPending() || this.assignMutation.isPending();
-  });
+  protected readonly isBusy = computed(
+    () => this.transitionMutation.isPending() || this.reconcileMutation.isPending(),
+  );
 
   async executeTransition(to: OrderStatus): Promise<void> {
     if (this.isBusy()) return;
+    this.actionError.set(null);
     try {
-      await this.transitionMutation.mutateAsync({ id: this.order().id, to });
+      await this.transitionMutation.mutateAsync({
+        orderId: this.order().orderId,
+        to,
+        note: this.actionNote(),
+      });
     } catch {
-      // Handled by query cache / error toast
+      // Handled in mutation onError
+    }
+  }
+
+  async reconcilePayment(): Promise<void> {
+    if (this.isBusy()) return;
+    this.actionError.set(null);
+    try {
+      await this.reconcileMutation.mutateAsync(this.order().orderId);
+    } catch {
+      // Handled in mutation onError
     }
   }
 
@@ -322,10 +262,11 @@ export class OrderActionsComponent {
     if (this.isBusy()) return;
 
     const isRefund = action.to === 'REFUNDED';
+    const orderNumber = this.order().orderNumber;
     const title = isRefund ? 'Issue Refund' : 'Cancel Order';
     const message = isRefund
-      ? `Are you sure you want to process a refund for order ${this.order().orderNumber}? This will mark the order as refunded.`
-      : `Are you sure you want to cancel order ${this.order().orderNumber}? This will mark the order as cancelled and remove it from active processing.`;
+      ? `Issue a refund for order ${orderNumber}? This records a completed admin refund and marks the order as REFUNDED.`
+      : `Cancel order ${orderNumber}? This releases active inventory reservations (or restocks unshipped COD items) and releases promotion usage.`;
     const confirmText = isRefund ? 'Issue Refund' : 'Cancel Order';
 
     const confirmed = await this.confirmDialog.open({
@@ -336,52 +277,24 @@ export class OrderActionsComponent {
       danger: true,
     });
 
-    if (confirmed) {
-      try {
-        await this.transitionMutation.mutateAsync({ id: this.order().id, to: action.to });
-      } catch {
-        // Handled by query cache / error toast
-      }
-    }
-  }
+    if (!confirmed) return;
 
-  // Backwards compatibility alias for existing callers/tests
-  async onCancelClicked(): Promise<void> {
-    return this.onDangerousAction({ label: 'Cancel Order', to: 'CANCELLED', danger: true });
-  }
-
-  async openCourierPicker(): Promise<void> {
-    this.showCourierPicker.set(true);
-    this.loadingSuggestions.set(true);
+    this.actionError.set(null);
     try {
-      const list = await this.api.getCourierSuggestions(this.order().id);
-      this.suggestions.set(list);
-      if (list.length > 0) {
-        this.selectedCourierId.set(list[0].id);
-      }
-    } catch {
-      this.suggestions.set([]);
-    } finally {
-      this.loadingSuggestions.set(false);
-    }
-  }
-
-  closeCourierPicker(): void {
-    this.showCourierPicker.set(false);
-    this.selectedCourierId.set(null);
-  }
-
-  async confirmCourierAssignment(): Promise<void> {
-    const courierId = this.selectedCourierId();
-    if (!courierId) return;
-
-    try {
-      await this.assignMutation.mutateAsync({
-        orderId: this.order().id,
-        courierId,
+      await this.transitionMutation.mutateAsync({
+        orderId: this.order().orderId,
+        to: action.to,
+        note: this.actionNote(),
       });
     } catch {
-      // Handled by query cache / error toast
+      // Handled in mutation onError
     }
+  }
+
+  private invalidateOrderCaches(orderId: string): void {
+    void this.qc.invalidateQueries({ queryKey: ['orders'] });
+    void this.qc.invalidateQueries({ queryKey: ['orders', orderId] });
+    void this.qc.invalidateQueries({ queryKey: ['admin', 'orders', 'recent'] });
+    void this.qc.invalidateQueries({ queryKey: ['admin', 'analytics'] });
   }
 }

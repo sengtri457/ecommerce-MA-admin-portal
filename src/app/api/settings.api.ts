@@ -2,7 +2,13 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { ApiKey, ApiKeySecretResponse, StoreProfile, WebhookConfig } from '../models/settings';
+import { unwrapSuccessResponse } from '../core/http/api-adapter';
+import { BackendSuccessResponse } from '../core/http/api-response.model';
+import {
+  AdminStoreSettings,
+  UpdatePaymentMethodsRequest,
+  UpdateStoreSettingsRequest,
+} from '../models/settings';
 
 @Injectable({
   providedIn: 'root',
@@ -11,63 +17,29 @@ export class SettingsApi {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiBaseUrl}/admin/settings`;
 
-  getProfile(): Promise<StoreProfile> {
-    return firstValueFrom(
-      this.http.get<StoreProfile>(`${this.baseUrl}/profile`)
+  async getSettings(): Promise<AdminStoreSettings> {
+    const res = await firstValueFrom(
+      this.http.get<BackendSuccessResponse<AdminStoreSettings>>(this.baseUrl),
     );
+    return unwrapSuccessResponse<AdminStoreSettings>(res);
   }
 
-  updateProfile(profile: Partial<StoreProfile>): Promise<StoreProfile> {
-    return firstValueFrom(
-      this.http.put<StoreProfile>(`${this.baseUrl}/profile`, profile)
+  async updateSettings(request: UpdateStoreSettingsRequest): Promise<AdminStoreSettings> {
+    const res = await firstValueFrom(
+      this.http.put<BackendSuccessResponse<AdminStoreSettings>>(this.baseUrl, request),
     );
+    return unwrapSuccessResponse<AdminStoreSettings>(res);
   }
 
-  listApiKeys(): Promise<ApiKey[]> {
-    return firstValueFrom(
-      this.http.get<ApiKey[]>(`${this.baseUrl}/api-keys`)
+  async updatePaymentMethods(
+    request: UpdatePaymentMethodsRequest,
+  ): Promise<AdminStoreSettings> {
+    const res = await firstValueFrom(
+      this.http.patch<BackendSuccessResponse<AdminStoreSettings>>(
+        `${this.baseUrl}/payment-methods`,
+        request,
+      ),
     );
-  }
-
-  revealApiKey(id: string): Promise<ApiKeySecretResponse> {
-    return firstValueFrom(
-      this.http.post<ApiKeySecretResponse>(`${this.baseUrl}/api-keys/${id}/reveal`, {})
-    );
-  }
-
-  createApiKey(name: string): Promise<ApiKey> {
-    return firstValueFrom(
-      this.http.post<ApiKey>(`${this.baseUrl}/api-keys`, { name })
-    );
-  }
-
-  revokeApiKey(id: string): Promise<void> {
-    return firstValueFrom(
-      this.http.delete<void>(`${this.baseUrl}/api-keys/${id}`)
-    );
-  }
-
-  listWebhooks(): Promise<WebhookConfig[]> {
-    return firstValueFrom(
-      this.http.get<WebhookConfig[]>(`${this.baseUrl}/webhooks`)
-    );
-  }
-
-  createWebhook(payload: { url: string; events: string[] }): Promise<WebhookConfig> {
-    return firstValueFrom(
-      this.http.post<WebhookConfig>(`${this.baseUrl}/webhooks`, payload)
-    );
-  }
-
-  toggleWebhookActive(id: string, active: boolean): Promise<WebhookConfig> {
-    return firstValueFrom(
-      this.http.patch<WebhookConfig>(`${this.baseUrl}/webhooks/${id}/active`, { active })
-    );
-  }
-
-  deleteWebhook(id: string): Promise<void> {
-    return firstValueFrom(
-      this.http.delete<void>(`${this.baseUrl}/webhooks/${id}`)
-    );
+    return unwrapSuccessResponse<AdminStoreSettings>(res);
   }
 }

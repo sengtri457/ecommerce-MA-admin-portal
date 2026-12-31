@@ -66,11 +66,15 @@ export class StatusBadgeComponent {
 
     switch (s) {
       case 'PAYMENT_PENDING':
+      case 'PENDING':
+      case 'REQUESTED':
       case 'LOW_STOCK':
       case 'WARNING':
         return 'amber';
 
       case 'PAID':
+      case 'APPROVED':
+      case 'SCHEDULED':
       case 'INFO':
         return 'blue';
 
@@ -90,10 +94,12 @@ export class StatusBadgeComponent {
       case 'IN_STOCK':
       case 'COMPLETED':
       case 'ONLINE':
+      case 'ACTIVE':
       case 'SUCCESS':
         return 'emerald';
 
       case 'CANCELLED':
+      case 'REJECTED':
       case 'OUT_OF_STOCK':
       case 'FAILED':
       case 'OFFLINE':

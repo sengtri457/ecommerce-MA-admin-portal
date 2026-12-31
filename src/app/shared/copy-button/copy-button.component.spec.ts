@@ -42,4 +42,14 @@ describe('CopyButtonComponent', () => {
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('ORD-2026-9012');
     expect(toast.info).toHaveBeenCalledWith('Order Number copied to clipboard.');
   });
+
+  it('hides duplicate text when iconOnly is true while still copying full text', () => {
+    fixture.componentRef.setInput('iconOnly', true);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent.trim()).toBe('');
+    const btn = fixture.nativeElement.querySelector('button');
+    btn.click();
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith('ORD-2026-9012');
+  });
 });

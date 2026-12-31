@@ -4,4 +4,9 @@ export interface PagedResponse<T> {
   totalPages: number;
   size: number;
   number: number;
+  first?: boolean;
+  last?: boolean;
+  empty?: boolean;
+  hasNext?: boolean;
+  hasPrevious?: boolean;
 }

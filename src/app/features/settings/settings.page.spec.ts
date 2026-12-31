@@ -1,159 +1,178 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
+import { provideTanStackQuery, QueryClient } from '@tanstack/angular-query-experimental';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { SettingsPage } from './settings.page';
 import { SettingsApi } from '../../api/settings.api';
-import { ConfirmDialogService } from '../../shared/confirm-dialog/confirm-dialog.service';
-import { ApiKey, StoreProfile, WebhookConfig } from '../../models/settings';
+import { ApiError } from '../../core/http/api-response.model';
+import { AdminStoreSettings } from '../../models/settings';
+import { ToastService } from '../../shared/toast/toast.service';
+import { SettingsPage } from './settings.page';
 
 describe('SettingsPage', () => {
   let fixture: ComponentFixture<SettingsPage>;
   let component: SettingsPage;
+
   let mockSettingsApi: {
-    getProfile: ReturnType<typeof vi.fn>;
-    updateProfile: ReturnType<typeof vi.fn>;
-    listApiKeys: ReturnType<typeof vi.fn>;
-    revealApiKey: ReturnType<typeof vi.fn>;
-    createApiKey: ReturnType<typeof vi.fn>;
-    revokeApiKey: ReturnType<typeof vi.fn>;
-    listWebhooks: ReturnType<typeof vi.fn>;
-    createWebhook: ReturnType<typeof vi.fn>;
-    toggleWebhookActive: ReturnType<typeof vi.fn>;
-    deleteWebhook: ReturnType<typeof vi.fn>;
+    getSettings: ReturnType<typeof vi.fn>;
+    updateSettings: ReturnType<typeof vi.fn>;
+    updatePaymentMethods: ReturnType<typeof vi.fn>;
   };
-  let mockConfirmDialog: { open: ReturnType<typeof vi.fn> };
+  let mockToast: {
+    success: ReturnType<typeof vi.fn>;
+    error: ReturnType<typeof vi.fn>;
+    info: ReturnType<typeof vi.fn>;
+    warning: ReturnType<typeof vi.fn>;
+  };
 
-  const mockProfile: StoreProfile = {
-    storeName: 'MA E-Commerce Flagship',
-    contactEmail: 'operations@ma-store.com.kh',
-    supportPhone: '+855 23 999 888',
+  const mockSettings: AdminStoreSettings = {
+    id: 'settings-uuid-1',
+    storeName: 'MA Atelier Phnom Penh',
+    supportEmail: 'support@ma-atelier.com',
+    supportPhone: '+855 23 888 999',
     currency: 'USD',
-    timezone: 'Asia/Phnom_Penh (GMT+7)',
-    address: '#88 Preah Norodom Blvd, Phnom Penh',
-    deliveryRadiusKm: 25,
+    exchangeRateKhr: 4100,
+    vatNumber: 'K001-901234567',
+    autoAssignCouriers: false,
+    bakongKhqrEnabled: true,
+    cashOnDeliveryEnabled: true,
+    defaultPaymentMethod: 'BAKONG_KHQR',
+    updatedAt: '2026-11-05T10:00:00Z',
   };
 
-  const mockKeys: ApiKey[] = [
-    {
-      id: 'key-001',
-      name: 'Production Mobile Client',
-      prefix: 'ma_live_',
-      secretMasked: 'ma_live_••••••••••••9a7b',
-      createdAt: '2026-08-01T04:00:00Z',
-    },
-  ];
+  async function flush(): Promise<void> {
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 60));
+    fixture.detectChanges();
+  }
 
-  const mockWebhooks: WebhookConfig[] = [
-    {
-      id: 'wh-001',
-      url: 'https://api.logistics.com/hooks',
-      events: ['order.dispatched'],
-      active: true,
-      createdAt: '2026-08-10T10:00:00Z',
-    },
-  ];
-
-  beforeEach(async () => {
+  beforeEach(() => {
     mockSettingsApi = {
-      getProfile: vi.fn().mockResolvedValue(mockProfile),
-      updateProfile: vi.fn().mockResolvedValue({ ...mockProfile, storeName: 'Updated Name' }),
-      listApiKeys: vi.fn().mockResolvedValue(mockKeys),
-      revealApiKey: vi.fn().mockResolvedValue({ id: 'key-001', secret: 'ma_live_sk_unmasked_secret_123' }),
-      createApiKey: vi.fn().mockResolvedValue(mockKeys[0]),
-      revokeApiKey: vi.fn().mockResolvedValue(undefined),
-      listWebhooks: vi.fn().mockResolvedValue(mockWebhooks),
-      createWebhook: vi.fn().mockResolvedValue(mockWebhooks[0]),
-      toggleWebhookActive: vi.fn().mockResolvedValue({ ...mockWebhooks[0], active: false }),
-      deleteWebhook: vi.fn().mockResolvedValue(undefined),
+      getSettings: vi.fn().mockResolvedValue(mockSettings),
+      updateSettings: vi.fn().mockResolvedValue(mockSettings),
+      updatePaymentMethods: vi.fn().mockResolvedValue(mockSettings),
     };
 
-    mockConfirmDialog = {
-      open: vi.fn().mockResolvedValue(true),
+    mockToast = {
+      success: vi.fn(),
+      error: vi.fn(),
+      info: vi.fn(),
+      warning: vi.fn(),
     };
 
-    await TestBed.configureTestingModule({
+    TestBed.configureTestingModule({
       imports: [SettingsPage],
       providers: [
         provideTanStackQuery(
           new QueryClient({
             defaultOptions: { queries: { retry: false } },
-          })
+          }),
         ),
         { provide: SettingsApi, useValue: mockSettingsApi },
-        { provide: ConfirmDialogService, useValue: mockConfirmDialog },
+        { provide: ToastService, useValue: mockToast },
       ],
-    }).compileComponents();
+    });
 
     fixture = TestBed.createComponent(SettingsPage);
     component = fixture.componentInstance;
     fixture.detectChanges();
   });
 
-  it('renders page header and loads profile form', async () => {
-    expect(fixture.nativeElement.textContent).toContain('Settings');
-    expect(mockSettingsApi.getProfile).toHaveBeenCalled();
+  it('loads store settings via GET /admin/settings and updates via PUT /admin/settings', async () => {
+    await flush();
 
-    await new Promise((r) => setTimeout(r, 20));
-    fixture.detectChanges();
+    expect(mockSettingsApi.getSettings).toHaveBeenCalledTimes(1);
+    expect(component.settingsForm.controls.storeName.value).toBe('MA Atelier Phnom Penh');
+    expect(component.settingsForm.controls.exchangeRateKhr.value).toBe(4100);
 
-    expect(component.profileForm.value.storeName).toBe('MA E-Commerce Flagship');
-  });
+    component.settingsForm.patchValue({
+      storeName: 'MA Boutique',
+      exchangeRateKhr: 4050,
+      autoAssignCouriers: true,
+    });
+    await component.saveSettings();
 
-  it('submits updated profile form when Save Profile is clicked', async () => {
-    await new Promise((r) => setTimeout(r, 20));
-    fixture.detectChanges();
-
-    component.profileForm.patchValue({ storeName: 'Updated Name' });
-    await component.saveProfile();
-
-    expect(mockSettingsApi.updateProfile).toHaveBeenCalledWith(
-      expect.objectContaining({ storeName: 'Updated Name' })
+    expect(mockSettingsApi.updateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({
+        storeName: 'MA Boutique',
+        supportEmail: 'support@ma-atelier.com',
+        supportPhone: '+855 23 888 999',
+        currency: 'USD',
+        exchangeRateKhr: 4050,
+        autoAssignCouriers: true,
+      }),
     );
   });
 
-  it('switches to API Keys tab, reveals secret and revokes key with confirmation', async () => {
+  it('validates exchangeRateKhr >= 1 and maps backend 400 validation errors to controls', async () => {
+    await flush();
+
+    component.settingsForm.controls.exchangeRateKhr.setValue(0.5);
+    expect(component.settingsForm.invalid).toBe(true);
+
+    component.settingsForm.controls.exchangeRateKhr.setValue(4100);
+    mockSettingsApi.updateSettings.mockRejectedValueOnce(
+      new ApiError({
+        status: 400,
+        code: 'VALIDATION_ERROR',
+        message: 'Validation failed',
+        fieldErrors: { supportEmail: 'Support email must be valid' },
+      }),
+    );
+
+    await component.saveSettings();
+    fixture.detectChanges();
+
+    expect(component.settingsForm.controls.supportEmail.errors?.['server']).toBe(
+      'Support email must be valid',
+    );
+  });
+
+  it('enforces payment method toggle invariants and saves via PATCH /payment-methods', async () => {
+    await flush();
+    component.activeTab.set('payments');
+    fixture.detectChanges();
+
+    // Disabling current default auto-switches to the other enabled method
+    component.paymentMethodsForm.controls.bakongKhqrEnabled.setValue(false);
+    component.onPaymentToggleChanged();
+    expect(component.paymentMethodsForm.controls.defaultPaymentMethod.value).toBe(
+      'CASH_ON_DELIVERY',
+    );
+    expect(component.paymentMethodsForm.valid).toBe(true);
+
+    // Disabling both methods makes the form invalid
+    component.paymentMethodsForm.controls.cashOnDeliveryEnabled.setValue(false);
+    component.onPaymentToggleChanged();
+    fixture.detectChanges();
+    expect(component.paymentMethodsForm.invalid).toBe(true);
+    expect(component.paymentMethodsForm.errors?.['noPaymentMethodEnabled']).toBe(true);
+
+    // Re-enable COD and save
+    component.paymentMethodsForm.controls.cashOnDeliveryEnabled.setValue(true);
+    component.onPaymentToggleChanged();
+    await component.savePaymentMethods();
+
+    expect(mockSettingsApi.updatePaymentMethods).toHaveBeenCalledWith({
+      bakongKhqrEnabled: false,
+      cashOnDeliveryEnabled: true,
+      defaultPaymentMethod: 'CASH_ON_DELIVERY',
+    });
+  });
+
+  it('hides unsupported API Keys and Webhooks tabs by default and never makes 404 HTTP calls', async () => {
+    await flush();
+
+    expect(fixture.nativeElement.querySelector('[data-testid="tab-keys"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="tab-webhooks"]')).toBeNull();
+
     component.activeTab.set('keys');
     fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-testid="api-keys-deferred"]')).toBeTruthy();
 
-    await new Promise((r) => setTimeout(r, 20));
-    fixture.detectChanges();
-
-    expect(mockSettingsApi.listApiKeys).toHaveBeenCalled();
-    const el: HTMLElement = fixture.nativeElement;
-    expect(el.textContent).toContain('Production Mobile Client');
-    expect(el.textContent).toContain('ma_live_••••••••••••9a7b');
-
-    // Reveal secret
-    await component.revealKey('key-001');
-    fixture.detectChanges();
-    expect(mockSettingsApi.revealApiKey).toHaveBeenCalledWith('key-001');
-    expect(component.revealedSecrets()['key-001']).toBe('ma_live_sk_unmasked_secret_123');
-
-    // Revoke key
-    await component.revokeKey(mockKeys[0]);
-    expect(mockConfirmDialog.open).toHaveBeenCalledWith(
-      expect.objectContaining({ danger: true, title: 'Revoke API Key' })
-    );
-    expect(mockSettingsApi.revokeApiKey).toHaveBeenCalledWith('key-001');
-  });
-
-  it('switches to Webhooks tab, toggles active state and deletes webhook', async () => {
     component.activeTab.set('webhooks');
     fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-testid="webhooks-deferred"]')).toBeTruthy();
 
-    await new Promise((r) => setTimeout(r, 20));
-    fixture.detectChanges();
-
-    expect(mockSettingsApi.listWebhooks).toHaveBeenCalled();
-    const el: HTMLElement = fixture.nativeElement;
-    expect(el.textContent).toContain('https://api.logistics.com/hooks');
-
-    // Toggle active
-    await component.toggleWebhook(mockWebhooks[0]);
-    expect(mockSettingsApi.toggleWebhookActive).toHaveBeenCalledWith('wh-001', false);
-
-    // Delete webhook
-    await component.deleteWebhook('wh-001');
-    expect(mockSettingsApi.deleteWebhook).toHaveBeenCalledWith('wh-001');
+    // Only initial getSettings() was ever called
+    expect(mockSettingsApi.getSettings).toHaveBeenCalledTimes(1);
   });
 });

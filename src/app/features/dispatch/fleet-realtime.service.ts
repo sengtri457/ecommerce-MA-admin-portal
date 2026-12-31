@@ -1,5 +1,6 @@
-import { Injectable, OnDestroy, computed, signal } from '@angular/core';
+import { Injectable, OnDestroy, computed, inject, signal } from '@angular/core';
 import { RealtimeChannel } from '@supabase/supabase-js';
+import { FEATURE_FLAGS } from '../../core/config/feature-flags';
 import { supabase } from '../../core/supabase.client';
 import { CourierTelemetry, VehicleType } from '../../models/courier';
 import { environment } from '../../../environments/environment';
@@ -19,8 +20,9 @@ interface SimulatedCourierState {
 
 @Injectable({ providedIn: 'root' })
 export class FleetRealtimeService implements OnDestroy {
+  private readonly flags = inject(FEATURE_FLAGS);
   private channel: RealtimeChannel | null = null;
-  private mockTimer: any = null;
+  private mockTimer: ReturnType<typeof setInterval> | null = null;
 
   private readonly _couriers = signal<Record<string, CourierTelemetry>>({});
   readonly couriers = this._couriers.asReadonly();
@@ -78,6 +80,9 @@ export class FleetRealtimeService implements OnDestroy {
   ];
 
   connect(): void {
+    if (!this.flags.dispatchMapEnabled) {
+      return;
+    }
     if (this.channel || this.mockTimer) return;
 
     if (environment.useMockData) {
@@ -94,12 +99,12 @@ export class FleetRealtimeService implements OnDestroy {
         })
         .subscribe((status) => {
           if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-            // Fallback to mock simulation if Supabase connection fails
-            this.startMockTelemetry();
+            // Never silently fall back to simulated couriers in live mode.
+            this.disconnect();
           }
         });
     } catch {
-      this.startMockTelemetry();
+      this.disconnect();
     }
   }
 

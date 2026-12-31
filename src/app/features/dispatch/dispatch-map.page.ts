@@ -17,8 +17,9 @@ import {
 } from '@tanstack/angular-query-experimental';
 import { FleetRealtimeService } from './fleet-realtime.service';
 import { FleetTrackingMapComponent } from './fleet-tracking-map.component';
+import { FEATURE_FLAGS } from '../../core/config/feature-flags';
 import { CourierTelemetry } from '../../models/courier';
-import { Order } from '../../models/order';
+import { OrderSummary, formatOrderPaymentMethod } from '../../models/order';
 import { OrdersApi } from '../../api/orders.api';
 
 @Component({
@@ -27,6 +28,28 @@ import { OrdersApi } from '../../api/orders.api';
   imports: [CommonModule, RouterLink, CurrencyPipe, FleetTrackingMapComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    @if (!flags.dispatchMapEnabled) {
+      <div
+        class="max-w-2xl mx-auto my-8 p-8 bg-white border border-neutral-200 rounded-2xl shadow-xs text-center space-y-4"
+        data-testid="dispatch-feature-deferred"
+      >
+        <span class="inline-block px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider rounded-full bg-neutral-100 text-neutral-600 border border-neutral-200">
+          Backend Support Pending
+        </span>
+        <h1 class="text-xl font-bold text-neutral-900">Live Dispatch Map Is Unavailable</h1>
+        <p class="text-xs text-neutral-600 leading-relaxed">
+          Real-time courier GPS broadcasting and courier assignment endpoints are not yet implemented in the Spring Boot backend. Dispatch orders directly from Orders Pipeline.
+        </p>
+        <div class="pt-2">
+          <a
+            routerLink="/orders"
+            class="inline-flex items-center px-4 py-2 text-xs font-semibold text-white bg-[#944434] hover:bg-[#7d382b] rounded-lg transition-colors cursor-pointer"
+          >
+            Go to Orders Pipeline
+          </a>
+        </div>
+      </div>
+    } @else {
     <div class="relative space-y-4">
       <!-- Top Bar -->
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -183,12 +206,12 @@ import { OrdersApi } from '../../api/orders.api';
                   No unassigned orders pending dispatch.
                 </div>
               } @else {
-                @for (order of unassignedOrders(); track order.id) {
+                @for (order of unassignedOrders(); track order.orderId) {
                   <div
                     class="p-3 border rounded-xl space-y-2 transition-colors"
-                    [class.border-neutral-900]="highlightOrderId() === order.id"
-                    [class.bg-neutral-50]="highlightOrderId() === order.id"
-                    [class.border-neutral-200]="highlightOrderId() !== order.id"
+                    [class.border-neutral-900]="highlightOrderId() === order.orderId"
+                    [class.bg-neutral-50]="highlightOrderId() === order.orderId"
+                    [class.border-neutral-200]="highlightOrderId() !== order.orderId"
                   >
                     <div class="flex items-center justify-between text-xs">
                       <span class="font-bold font-mono text-neutral-900">{{ order.orderNumber }}</span>
@@ -198,8 +221,12 @@ import { OrdersApi } from '../../api/orders.api';
                     </div>
 
                     <div class="text-xs text-neutral-600">
-                      <div class="font-medium text-neutral-800">{{ order.customerName }}</div>
-                      <div class="text-[11px] text-neutral-500 truncate">{{ order.deliveryAddress }}</div>
+                      <div class="font-medium text-neutral-800">
+                        {{ order.itemCount }} {{ order.itemCount === 1 ? 'item' : 'items' }}
+                      </div>
+                      <div class="text-[11px] text-neutral-500 truncate">
+                        {{ formatPaymentMethod(order.paymentMethod) }}
+                      </div>
                     </div>
 
                     <div class="flex items-center justify-between pt-2 border-t border-neutral-100">
@@ -209,13 +236,13 @@ import { OrdersApi } from '../../api/orders.api';
                       <button
                         type="button"
                         (click)="autoDispatchOrder(order)"
-                        [disabled]="assignMutation.isPending()"
+                        [disabled]="dispatchMutation.isPending()"
                         class="px-2.5 py-1 text-xs font-medium rounded-lg text-white bg-neutral-900 hover:bg-neutral-800 disabled:opacity-50 transition-colors shadow-xs cursor-pointer"
                       >
-                        @if (assignMutation.isPending()) {
+                        @if (dispatchMutation.isPending()) {
                           Dispatching...
                         } @else {
-                          Assign Closest
+                          Dispatch Order
                         }
                       </button>
                     </div>
@@ -227,9 +254,11 @@ import { OrdersApi } from '../../api/orders.api';
         }
       </div>
     </div>
+    }
   `,
 })
 export class DispatchMapPage {
+  protected readonly flags = inject(FEATURE_FLAGS);
   protected readonly fleet = inject(FleetRealtimeService);
   private readonly ordersApi = inject(OrdersApi);
   private readonly route = inject(ActivatedRoute);
@@ -251,31 +280,28 @@ export class DispatchMapPage {
     return this.fleet.couriers()[id] ?? null;
   });
 
-  // Query unassigned orders (PAID or PROCESSING)
+  protected readonly formatPaymentMethod = formatOrderPaymentMethod;
+
+  // Query orders ready for pickup / dispatch
   protected readonly ordersQuery = injectQuery(() => ({
     queryKey: ['orders', 'unassigned'],
-    queryFn: () => this.ordersApi.list({ size: 50 }),
+    queryFn: () => this.ordersApi.list({ status: 'READY_FOR_PICKUP', size: 50 }),
+    enabled: this.flags.dispatchMapEnabled,
   }));
 
-  protected readonly unassignedOrders = computed<Order[]>(() => {
+  protected readonly unassignedOrders = computed<OrderSummary[]>(() => {
     const list = this.ordersQuery.data()?.content ?? [];
-    return list.filter((o) => (o.status === 'PAID' || o.status === 'PROCESSING') && !o.courierId);
+    return list.filter(
+      (o) =>
+        o.status === 'READY_FOR_PICKUP' || o.status === 'PAID' || o.status === 'PROCESSING',
+    );
   });
 
-  // Assign Courier Mutation
-  protected readonly assignMutation = injectMutation(() => ({
-    mutationFn: (v: { orderId: string; courierId: string }) =>
-      this.ordersApi.assignCourier(v.orderId, v.courierId),
-    onSuccess: (updated) => {
-      this.qc.invalidateQueries({ queryKey: ['orders'] });
-      // Update telemetry for assigned courier
-      if (updated.courierId) {
-        const couriers = this.fleet.couriers();
-        const current = couriers[updated.courierId];
-        if (current) {
-          this.fleet.applyUpdate({ ...current, orderId: updated.id });
-        }
-      }
+  // Direct backend dispatch mutation (courier assignment endpoints are unsupported)
+  protected readonly dispatchMutation = injectMutation(() => ({
+    mutationFn: (orderId: string) => this.ordersApi.markDispatched(orderId),
+    onSuccess: () => {
+      void this.qc.invalidateQueries({ queryKey: ['orders'] });
     },
   }));
 
@@ -310,16 +336,9 @@ export class DispatchMapPage {
     this.mapComponent()?.flyToCourier(c);
   }
 
-  async autoDispatchOrder(order: Order): Promise<void> {
+  async autoDispatchOrder(order: OrderSummary): Promise<void> {
     try {
-      const suggestions = await this.ordersApi.getCourierSuggestions(order.id);
-      if (suggestions.length > 0) {
-        const closest = suggestions[0];
-        await this.assignMutation.mutateAsync({
-          orderId: order.id,
-          courierId: closest.id,
-        });
-      }
+      await this.dispatchMutation.mutateAsync(order.orderId);
     } catch {
       // Error handling
     }

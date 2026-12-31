@@ -2,30 +2,30 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideTanStackQuery, QueryClient } from '@tanstack/angular-query-experimental';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { OrdersApi } from '../../api/orders.api';
+import { DEFAULT_FEATURE_FLAGS, FEATURE_FLAGS } from '../../core/config/feature-flags';
+import { OrderSummary } from '../../models/order';
 import { DispatchMapPage } from './dispatch-map.page';
 import { FleetRealtimeService } from './fleet-realtime.service';
-import { OrdersApi } from '../../api/orders.api';
-import { Order } from '../../models/order';
 
 describe('DispatchMapPage', () => {
   let fixture: ComponentFixture<DispatchMapPage>;
   let component: DispatchMapPage;
   let mockOrdersApi: {
     list: ReturnType<typeof vi.fn>;
-    getCourierSuggestions: ReturnType<typeof vi.fn>;
-    assignCourier: ReturnType<typeof vi.fn>;
+    markDispatched: ReturnType<typeof vi.fn>;
   };
   let mockFleet: FleetRealtimeService;
 
-  const mockOrder: Order = {
-    id: 'ord-1005',
+  const mockOrder: OrderSummary = {
+    orderId: 'ord-1005',
     orderNumber: 'ORD-2026-1005',
-    customerName: 'Piseth Yun',
-    customerPhone: '+855 85 221 144',
-    deliveryAddress: '#88 Russian Federation Blvd, Toul Kork',
+    customerId: 'cust-1005',
+    status: 'READY_FOR_PICKUP',
+    itemCount: 2,
     totalAmount: 42.0,
-    status: 'PROCESSING',
-    items: [],
+    currency: 'USD',
+    paymentMethod: 'BAKONG_KHQR',
     createdAt: '2026-11-07T08:10:00Z',
     updatedAt: '2026-11-07T08:40:00Z',
   };
@@ -39,25 +39,14 @@ describe('DispatchMapPage', () => {
         size: 50,
         number: 0,
       }),
-      getCourierSuggestions: vi.fn().mockResolvedValue([
-        {
-          id: 'cour-001',
-          name: 'Sokha Chan',
-          phone: '+855 12 345 678',
-          vehicleType: 'SCOOTER',
-          plateNumber: '1AB-2345',
-          activeShift: true,
-          batteryPercent: 88,
-          currentLatitude: 11.5585,
-          currentLongitude: 104.9255,
-          distanceKm: 1.4,
-          estimatedArrivalMinutes: 6,
-        },
-      ]),
-      assignCourier: vi.fn().mockResolvedValue({
+      markDispatched: vi.fn().mockResolvedValue({
         ...mockOrder,
         status: 'DISPATCHED',
-        courierId: 'cour-001',
+        subtotal: 42,
+        shippingFee: 0,
+        discountAmount: 0,
+        items: [],
+        statusHistory: [],
       }),
     };
 
@@ -67,6 +56,10 @@ describe('DispatchMapPage', () => {
         provideRouter([]),
         provideTanStackQuery(new QueryClient()),
         { provide: OrdersApi, useValue: mockOrdersApi },
+        {
+          provide: FEATURE_FLAGS,
+          useValue: { ...DEFAULT_FEATURE_FLAGS, dispatchMapEnabled: true },
+        },
       ],
     });
 
@@ -117,10 +110,33 @@ describe('DispatchMapPage', () => {
     expect(fixture.nativeElement.textContent).toContain('88%');
   });
 
-  it('dispatches order to closest suggested courier', async () => {
+  it('dispatches ready order directly via OrdersApi.markDispatched', async () => {
     await component.autoDispatchOrder(mockOrder);
 
-    expect(mockOrdersApi.getCourierSuggestions).toHaveBeenCalledWith('ord-1005');
-    expect(mockOrdersApi.assignCourier).toHaveBeenCalledWith('ord-1005', 'cour-001');
+    expect(mockOrdersApi.markDispatched).toHaveBeenCalledWith('ord-1005');
+  });
+
+  it('renders deferred notice and avoids querying orders when dispatchMapEnabled is false (default)', async () => {
+    TestBed.resetTestingModule();
+    const listSpy = vi.fn();
+
+    TestBed.configureTestingModule({
+      imports: [DispatchMapPage],
+      providers: [
+        provideRouter([]),
+        provideTanStackQuery(new QueryClient()),
+        { provide: OrdersApi, useValue: { list: listSpy, markDispatched: vi.fn() } },
+      ],
+    });
+
+    const gatedFixture = TestBed.createComponent(DispatchMapPage);
+    gatedFixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 20));
+    gatedFixture.detectChanges();
+
+    expect(
+      gatedFixture.nativeElement.querySelector('[data-testid="dispatch-feature-deferred"]'),
+    ).not.toBeNull();
+    expect(listSpy).not.toHaveBeenCalled();
   });
 });

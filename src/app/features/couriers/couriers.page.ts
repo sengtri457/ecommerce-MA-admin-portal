@@ -1,9 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { injectMutation, injectQuery, injectQueryClient } from '@tanstack/angular-query-experimental';
 import { CouriersApi } from '../../api/couriers.api';
+import { FEATURE_FLAGS } from '../../core/config/feature-flags';
 import { Courier, VehicleType } from '../../models/courier';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { ToastService } from '../../shared/toast/toast.service';
@@ -14,6 +15,28 @@ import { ToastService } from '../../shared/toast/toast.service';
   imports: [CommonModule, ReactiveFormsModule, RouterLink, StatusBadgeComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    @if (!flags.couriersEnabled) {
+      <div
+        class="max-w-2xl mx-auto my-8 p-8 bg-white border border-neutral-200 rounded-2xl shadow-xs text-center space-y-4"
+        data-testid="couriers-feature-deferred"
+      >
+        <span class="inline-block px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider rounded-full bg-neutral-100 text-neutral-600 border border-neutral-200">
+          Backend Support Pending
+        </span>
+        <h1 class="text-xl font-bold text-neutral-900">Couriers Fleet Management Is Unavailable</h1>
+        <p class="text-xs text-neutral-600 leading-relaxed">
+          Courier onboarding, shift management, and fleet telemetry endpoints are not yet implemented in the Spring Boot backend. Use Orders Pipeline to track fulfillment transitions directly.
+        </p>
+        <div class="pt-2">
+          <a
+            routerLink="/orders"
+            class="inline-flex items-center px-4 py-2 text-xs font-semibold text-white bg-[#944434] hover:bg-[#7d382b] rounded-lg transition-colors cursor-pointer"
+          >
+            Go to Orders Pipeline
+          </a>
+        </div>
+      </div>
+    } @else {
     <div class="space-y-6">
       <!-- Header -->
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -251,8 +274,16 @@ import { ToastService } from '../../shared/toast/toast.service';
 
       <!-- Onboard Courier Modal -->
       @if (showOnboardModal()) {
-        <div class="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div class="bg-white rounded-2xl shadow-xl border border-neutral-200 w-full max-w-md overflow-hidden animate-in fade-in duration-200">
+        <div
+          class="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-xs flex items-center justify-center p-4"
+          (click)="closeOnboardModal()"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            class="bg-white rounded-2xl shadow-xl border border-neutral-200 w-full max-w-md overflow-hidden animate-in fade-in duration-200"
+            (click)="$event.stopPropagation()"
+          >
             <div class="px-6 py-4 border-b border-neutral-100 flex items-center justify-between">
               <h3 class="text-base font-bold text-neutral-900">Onboard New Courier</h3>
               <button
@@ -335,9 +366,11 @@ import { ToastService } from '../../shared/toast/toast.service';
         </div>
       }
     </div>
+    }
   `,
 })
 export class CouriersPage {
+  protected readonly flags = inject(FEATURE_FLAGS);
   private readonly couriersApi = inject(CouriersApi);
   private readonly fb = inject(FormBuilder);
   private readonly qc = injectQueryClient();
@@ -374,6 +407,7 @@ export class CouriersPage {
         page: 0,
         size: 50,
       }),
+    enabled: this.flags.couriersEnabled,
   }));
 
   readonly onShiftCount = computed(() => {
@@ -425,6 +459,13 @@ export class CouriersPage {
 
   closeOnboardModal(): void {
     this.showOnboardModal.set(false);
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.showOnboardModal()) {
+      this.closeOnboardModal();
+    }
   }
 
   async submitOnboard(): Promise<void> {
