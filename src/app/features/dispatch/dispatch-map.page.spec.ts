@@ -3,6 +3,7 @@ import { provideRouter } from '@angular/router';
 import { provideTanStackQuery, QueryClient } from '@tanstack/angular-query-experimental';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { OrdersApi } from '../../api/orders.api';
+import { DEFAULT_FEATURE_FLAGS, FEATURE_FLAGS } from '../../core/config/feature-flags';
 import { OrderSummary } from '../../models/order';
 import { DispatchMapPage } from './dispatch-map.page';
 import { FleetRealtimeService } from './fleet-realtime.service';
@@ -55,6 +56,10 @@ describe('DispatchMapPage', () => {
         provideRouter([]),
         provideTanStackQuery(new QueryClient()),
         { provide: OrdersApi, useValue: mockOrdersApi },
+        {
+          provide: FEATURE_FLAGS,
+          useValue: { ...DEFAULT_FEATURE_FLAGS, dispatchMapEnabled: true },
+        },
       ],
     });
 
@@ -109,5 +114,29 @@ describe('DispatchMapPage', () => {
     await component.autoDispatchOrder(mockOrder);
 
     expect(mockOrdersApi.markDispatched).toHaveBeenCalledWith('ord-1005');
+  });
+
+  it('renders deferred notice and avoids querying orders when dispatchMapEnabled is false (default)', async () => {
+    TestBed.resetTestingModule();
+    const listSpy = vi.fn();
+
+    TestBed.configureTestingModule({
+      imports: [DispatchMapPage],
+      providers: [
+        provideRouter([]),
+        provideTanStackQuery(new QueryClient()),
+        { provide: OrdersApi, useValue: { list: listSpy, markDispatched: vi.fn() } },
+      ],
+    });
+
+    const gatedFixture = TestBed.createComponent(DispatchMapPage);
+    gatedFixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 20));
+    gatedFixture.detectChanges();
+
+    expect(
+      gatedFixture.nativeElement.querySelector('[data-testid="dispatch-feature-deferred"]'),
+    ).not.toBeNull();
+    expect(listSpy).not.toHaveBeenCalled();
   });
 });

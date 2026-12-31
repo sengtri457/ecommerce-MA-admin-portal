@@ -6,6 +6,7 @@ import { AnalyticsApi } from '../../api/analytics.api';
 import { StatCardComponent } from './stat-card.component';
 import { RevenueChartComponent } from './revenue-chart.component';
 import { RecentOrdersComponent } from './recent-orders.component';
+import { TopProductsComponent } from './top-products.component';
 
 @Component({
   selector: 'app-dashboard-page',
@@ -16,6 +17,7 @@ import { RecentOrdersComponent } from './recent-orders.component';
     StatCardComponent,
     RevenueChartComponent,
     RecentOrdersComponent,
+    TopProductsComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -147,6 +149,9 @@ import { RecentOrdersComponent } from './recent-orders.component';
           <app-recent-orders />
         </div>
       </div>
+
+      <!-- Top-Selling Products Ranking -->
+      <app-top-products />
     </div>
   `,
 })

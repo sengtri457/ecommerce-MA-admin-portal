@@ -6,7 +6,7 @@ import { ProductsPage } from './products.page';
 import { CatalogApi } from '../../api/catalog.api';
 import { TaxonomyApi } from '../../api/taxonomy.api';
 import { ConfirmDialogService } from '../../shared/confirm-dialog/confirm-dialog.service';
-import { ProductDetail, ProductSummary } from '../../models/product';
+import { AdminDeletedProduct, ProductDetail, ProductSummary, ProductVariant } from '../../models/product';
 import { Department } from '../../models/taxonomy';
 
 describe('ProductsPage', () => {
@@ -18,6 +18,14 @@ describe('ProductsPage', () => {
     adjustVariantStock: ReturnType<typeof vi.fn>;
     updateStatus: ReturnType<typeof vi.fn>;
     delete: ReturnType<typeof vi.fn>;
+    listDeleted: ReturnType<typeof vi.fn>;
+    restoreProduct: ReturnType<typeof vi.fn>;
+    permanentDeleteProduct: ReturnType<typeof vi.fn>;
+    clearDeletedProducts: ReturnType<typeof vi.fn>;
+    listDeletedVariants: ReturnType<typeof vi.fn>;
+    restoreVariant: ReturnType<typeof vi.fn>;
+    permanentDeleteVariant: ReturnType<typeof vi.fn>;
+    clearDeletedVariants: ReturnType<typeof vi.fn>;
   };
   let mockTaxonomyApi: {
     getTree: ReturnType<typeof vi.fn>;
@@ -85,6 +93,33 @@ describe('ProductsPage', () => {
     ],
   };
 
+  const mockDeletedProduct: AdminDeletedProduct = {
+    id: 901,
+    uuidId: '00000000-0000-0000-0000-000000000901',
+    title: 'Archived Silk Resort Shirt',
+    brand: 'MA Atelier',
+    basePrice: 64,
+    originalPrice: 80,
+    discountPercent: 20,
+    thumbnailUrl: null,
+    departmentName: 'Men',
+    categoryName: 'Tops',
+    subcategoryName: 'Shirts',
+    isActive: false,
+    deletedAt: '2026-11-05T11:30:00Z',
+  };
+
+  const mockDeletedVariant: ProductVariant = {
+    id: 'var-del-901',
+    sku: 'SILK-NVY-XL',
+    colorName: 'Midnight Navy',
+    colorHex: '#1B2A4A',
+    size: 'XL',
+    stockQuantity: 4,
+    priceOverride: 68,
+    createdAt: '2026-10-12T08:00:00Z',
+  };
+
   beforeEach(async () => {
     mockApi = {
       list: vi.fn().mockResolvedValue({
@@ -98,6 +133,26 @@ describe('ProductsPage', () => {
       adjustVariantStock: vi.fn().mockResolvedValue(undefined),
       updateStatus: vi.fn().mockResolvedValue(undefined),
       delete: vi.fn().mockResolvedValue(undefined),
+      listDeleted: vi.fn().mockResolvedValue({
+        content: [mockDeletedProduct],
+        totalElements: 1,
+        totalPages: 1,
+        size: 20,
+        number: 0,
+      }),
+      restoreProduct: vi.fn().mockResolvedValue(undefined),
+      permanentDeleteProduct: vi.fn().mockResolvedValue(undefined),
+      clearDeletedProducts: vi.fn().mockResolvedValue({ deletedCount: 1 }),
+      listDeletedVariants: vi.fn().mockResolvedValue({
+        content: [mockDeletedVariant],
+        totalElements: 1,
+        totalPages: 1,
+        size: 20,
+        number: 0,
+      }),
+      restoreVariant: vi.fn().mockResolvedValue(undefined),
+      permanentDeleteVariant: vi.fn().mockResolvedValue(undefined),
+      clearDeletedVariants: vi.fn().mockResolvedValue({ deletedCount: 1 }),
     };
 
     mockTaxonomyApi = {
@@ -135,7 +190,7 @@ describe('ProductsPage', () => {
     expect(el.querySelector('h1')?.textContent).toContain('Products & Catalog');
 
     const tabs = el.querySelectorAll('nav button');
-    expect(tabs.length).toBe(3); // All, Active, Inactive
+    expect(tabs.length).toBe(4); // All, Active, Inactive, Trash
 
     const addBtn = el.querySelector('a[href="/products/new"]');
     expect(addBtn).toBeTruthy();
@@ -222,5 +277,126 @@ describe('ProductsPage', () => {
     await component.confirmDeleteProduct(mockSummary);
     expect(mockConfirmDialog.open).toHaveBeenCalled();
     expect(mockApi.delete).toHaveBeenCalledWith(101);
+  });
+
+  it('switches to Trash view, restores/permanently deletes/clears deleted products and deleted variants', async () => {
+    const trashTab = fixture.nativeElement.querySelector(
+      '[data-testid="status-tab-TRASH"]',
+    ) as HTMLButtonElement;
+    trashTab.click();
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 40));
+    fixture.detectChanges();
+
+    expect(mockApi.listDeleted).toHaveBeenCalled();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="deleted-product-row-901"]')?.textContent,
+    ).toContain('Archived Silk Resort Shirt');
+
+    const restoreProdBtn = fixture.nativeElement.querySelector(
+      '[data-testid="restore-product-btn-901"]',
+    ) as HTMLButtonElement;
+    restoreProdBtn.click();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(mockApi.restoreProduct).toHaveBeenCalledWith(901);
+
+    const permDeleteProdBtn = fixture.nativeElement.querySelector(
+      '[data-testid="permanent-delete-product-btn-901"]',
+    ) as HTMLButtonElement;
+    permDeleteProdBtn.click();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(mockConfirmDialog.open).toHaveBeenCalled();
+    expect(mockApi.permanentDeleteProduct).toHaveBeenCalledWith(901);
+
+    const clearProdBtn = fixture.nativeElement.querySelector(
+      '[data-testid="clear-deleted-products-btn"]',
+    ) as HTMLButtonElement;
+    clearProdBtn.click();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(mockApi.clearDeletedProducts).toHaveBeenCalled();
+
+    // Switch to Deleted Variants scope
+    const variantScopeBtn = fixture.nativeElement.querySelector(
+      '[data-testid="trash-scope-variants"]',
+    ) as HTMLButtonElement;
+    variantScopeBtn.click();
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 40));
+    fixture.detectChanges();
+
+    expect(mockApi.listDeletedVariants).toHaveBeenCalled();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="deleted-variant-row-var-del-901"]')
+        ?.textContent,
+    ).toContain('SILK-NVY-XL');
+
+    const restoreVarBtn = fixture.nativeElement.querySelector(
+      '[data-testid="restore-variant-btn-var-del-901"]',
+    ) as HTMLButtonElement;
+    restoreVarBtn.click();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(mockApi.restoreVariant).toHaveBeenCalledWith('var-del-901');
+
+    const permDeleteVarBtn = fixture.nativeElement.querySelector(
+      '[data-testid="permanent-delete-variant-btn-var-del-901"]',
+    ) as HTMLButtonElement;
+    permDeleteVarBtn.click();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(mockApi.permanentDeleteVariant).toHaveBeenCalledWith('var-del-901');
+
+    const clearVarBtn = fixture.nativeElement.querySelector(
+      '[data-testid="clear-deleted-variants-btn"]',
+    ) as HTMLButtonElement;
+    clearVarBtn.click();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(mockApi.clearDeletedVariants).toHaveBeenCalled();
+  });
+
+  it('styles only the Trash filter tab in red while keeping All/Active/Inactive neutral', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const allTab = el.querySelector('[data-testid="status-tab-ALL"]') as HTMLButtonElement;
+    const activeTab = el.querySelector('[data-testid="status-tab-ACTIVE"]') as HTMLButtonElement;
+    const inactiveTab = el.querySelector('[data-testid="status-tab-INACTIVE"]') as HTMLButtonElement;
+    const trashTab = el.querySelector('[data-testid="status-tab-TRASH"]') as HTMLButtonElement;
+
+    expect(allTab.classList.contains('text-neutral-900')).toBe(true);
+    expect(allTab.classList.contains('text-rose-600')).toBe(false);
+    expect(activeTab.classList.contains('text-neutral-500')).toBe(true);
+    expect(inactiveTab.classList.contains('text-neutral-500')).toBe(true);
+    expect(trashTab.classList.contains('text-rose-600')).toBe(true);
+
+    trashTab.click();
+    fixture.detectChanges();
+
+    expect(trashTab.classList.contains('text-rose-700')).toBe(true);
+    expect(trashTab.classList.contains('border-rose-600')).toBe(true);
+    expect(allTab.classList.contains('text-neutral-500')).toBe(true);
+  });
+
+  it('optimistically removes a product on soft-delete and rolls back if the server rejects', async () => {
+    let rejectDelete!: (err: Error) => void;
+    mockApi.delete.mockImplementationOnce(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          rejectDelete = reject;
+        }),
+    );
+
+    expect(fixture.nativeElement.querySelector('[data-testid="product-row-101"]')).not.toBeNull();
+
+    const pendingDelete = component.confirmDeleteProduct(mockSummary);
+    await new Promise((r) => setTimeout(r, 10));
+    fixture.detectChanges();
+
+    // Immediately removed from the table while the DELETE request is still in flight
+    expect(fixture.nativeElement.querySelector('[data-testid="product-row-101"]')).toBeNull();
+
+    // Server error restores the row via rollback
+    rejectDelete(new Error('Network failure'));
+    await pendingDelete;
+    await new Promise((r) => setTimeout(r, 20));
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[data-testid="product-row-101"]')).not.toBeNull();
   });
 });

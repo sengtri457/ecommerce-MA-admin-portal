@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  HostListener,
   computed,
   effect,
   inject,
@@ -25,6 +26,7 @@ import {
   DiscountType,
   PromotionRequest,
 } from '../../models/promotion';
+import { PagedResponse } from '../../models/pagination';
 import { ConfirmDialogService } from '../../shared/confirm-dialog/confirm-dialog.service';
 import { ToastService } from '../../shared/toast/toast.service';
 import { toDebouncedSignal } from '../../shared/utils/use-debounced';
@@ -310,11 +312,16 @@ function toIsoInstantOrNull(localValue: string | null | undefined): string | nul
       @if (showModal()) {
         <div
           class="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-xs flex items-center justify-center p-4"
+          (click)="closeModal()"
           role="dialog"
           aria-modal="true"
           aria-labelledby="promo-modal-title"
+          data-testid="promo-modal-backdrop"
         >
-          <div class="bg-white rounded-2xl shadow-xl border border-neutral-200 w-full max-w-lg overflow-hidden p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+          <div
+            class="bg-white rounded-2xl shadow-xl border border-neutral-200 w-full max-w-lg overflow-hidden p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+            (click)="$event.stopPropagation()"
+          >
             <div class="flex items-center justify-between pb-2 border-b border-neutral-100">
               <h3 id="promo-modal-title" class="text-base font-bold text-neutral-900">
                 {{ editingPromotionId() ? 'Edit Promotion' : 'Create Promotional Coupon' }}
@@ -599,16 +606,57 @@ export class PromotionsPage {
   protected readonly statusMutation = injectMutation(() => ({
     mutationFn: (v: { id: string; isActive: boolean; code: string }) =>
       this.promotionsApi.updateStatus(v.id, v.isActive),
+    onMutate: async (vars) => {
+      await this.qc.cancelQueries({ queryKey: ['admin', 'promotions'] });
+      const previousPages = this.qc.getQueriesData<PagedResponse<AdminPromotion>>({
+        queryKey: ['admin', 'promotions'],
+      });
+      const currentFilter = this.activeFilter();
+      const shouldRemove =
+        (currentFilter === 'ACTIVE' && !vars.isActive) ||
+        (currentFilter === 'INACTIVE' && vars.isActive);
+      this.qc.setQueriesData<PagedResponse<AdminPromotion>>(
+        { queryKey: ['admin', 'promotions'] },
+        (old) => {
+          if (!old) return old;
+          if (shouldRemove) {
+            const nextContent = old.content.filter((p) => p.id !== vars.id);
+            const removed = old.content.length - nextContent.length;
+            const nextTotal = Math.max(0, old.totalElements - removed);
+            return {
+              ...old,
+              content: nextContent,
+              totalElements: nextTotal,
+              totalPages: old.size > 0 ? Math.ceil(nextTotal / old.size) : old.totalPages,
+            };
+          }
+          return {
+            ...old,
+            content: old.content.map((p) =>
+              p.id === vars.id ? { ...p, isActive: vars.isActive } : p,
+            ),
+          };
+        },
+      );
+      return { previousPages };
+    },
     onSuccess: (_res, vars) => {
-      void this.qc.invalidateQueries({ queryKey: ['admin', 'promotions'] });
       this.toast.success(
         vars.isActive
           ? `Coupon ${vars.code} is now active.`
           : `Coupon ${vars.code} is now inactive.`,
       );
     },
-    onError: (err: unknown) => {
+    onError: (err: unknown, _vars, context) => {
+      if (context?.previousPages) {
+        for (const [key, data] of context.previousPages) {
+          this.qc.setQueryData(key, data);
+        }
+      }
       this.toast.error(normalizeApiError(err).message);
+    },
+    onSettled: () => {
+      void this.qc.invalidateQueries({ queryKey: ['admin', 'promotions'] });
     },
   }));
 
@@ -636,17 +684,46 @@ export class PromotionsPage {
 
   protected readonly deleteMutation = injectMutation(() => ({
     mutationFn: (promo: AdminPromotion) => this.promotionsApi.delete(promo.id),
+    onMutate: async (promo: AdminPromotion) => {
+      await this.qc.cancelQueries({ queryKey: ['admin', 'promotions'] });
+      const previousPages = this.qc.getQueriesData<PagedResponse<AdminPromotion>>({
+        queryKey: ['admin', 'promotions'],
+      });
+      this.qc.setQueriesData<PagedResponse<AdminPromotion>>(
+        { queryKey: ['admin', 'promotions'] },
+        (old) => {
+          if (!old) return old;
+          const nextContent = old.content.filter((p) => p.id !== promo.id);
+          if (nextContent.length === old.content.length) return old;
+          const nextTotal = Math.max(0, old.totalElements - 1);
+          return {
+            ...old,
+            content: nextContent,
+            totalElements: nextTotal,
+            totalPages: old.size > 0 ? Math.ceil(nextTotal / old.size) : old.totalPages,
+          };
+        },
+      );
+      return { previousPages };
+    },
     onSuccess: (_res, promo) => {
-      void this.qc.invalidateQueries({ queryKey: ['admin', 'promotions'] });
       this.toast.success(`Coupon "${promo.code}" deleted.`);
     },
-    onError: (err: unknown) => {
+    onError: (err: unknown, _promo, context) => {
+      if (context?.previousPages) {
+        for (const [key, data] of context.previousPages) {
+          this.qc.setQueryData(key, data);
+        }
+      }
       const apiErr = normalizeApiError(err);
       const message =
         apiErr.status === 409
           ? 'This promotion has already been used on orders and cannot be deleted. Deactivate it instead.'
           : apiErr.message;
       this.toast.error(message);
+    },
+    onSettled: () => {
+      void this.qc.invalidateQueries({ queryKey: ['admin', 'promotions'] });
     },
   }));
 
@@ -723,6 +800,13 @@ export class PromotionsPage {
     this.showModal.set(false);
     this.editingPromotionId.set(null);
     this.formError.set(null);
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.showModal()) {
+      this.closeModal();
+    }
   }
 
   fieldError(controlName: string): string | null {

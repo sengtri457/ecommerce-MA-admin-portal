@@ -319,4 +319,128 @@ describe('CatalogApi', () => {
 
     await expect(service.list({}, controller.signal)).rejects.toThrow('Request aborted');
   });
+
+  it('listDeleted(), restoreProduct(), permanentDeleteProduct(), and clearDeletedProducts() target verified product trash endpoints', async () => {
+    const deletedRow = {
+      id: 901,
+      uuidId: '00000000-0000-0000-0000-000000000901',
+      title: 'Archived Silk Shirt',
+      brand: 'MA Atelier',
+      basePrice: 64,
+      originalPrice: 80,
+      discountPercent: 20,
+      thumbnailUrl: null,
+      departmentName: 'Men',
+      categoryName: 'Tops',
+      subcategoryName: 'Shirts',
+      isActive: false,
+      deletedAt: '2026-11-05T11:30:00Z',
+    };
+
+    const listPromise = service.listDeleted({ searchTerm: 'Silk', page: 0, size: 20, sort: 'deletedAt,desc' });
+    const listReq = httpMock.expectOne(
+      (r) =>
+        r.url === `${environment.apiBaseUrl}/admin/products/deleted` &&
+        r.params.get('searchTerm') === 'Silk' &&
+        r.params.get('page') === '0' &&
+        r.params.get('size') === '20',
+    );
+    expect(listReq.request.method).toBe('GET');
+    listReq.flush({
+      statusCode: 200,
+      message: 'Deleted products retrieved successfully',
+      timestamp: '2026-11-05T12:00:00Z',
+      page: 1,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+      first: true,
+      last: true,
+      empty: false,
+      hasNext: false,
+      hasPrevious: false,
+      payload: [deletedRow],
+    });
+    const listRes = await listPromise;
+    expect(listRes.content).toEqual([deletedRow]);
+    expect(listRes.number).toBe(0);
+
+    const restorePromise = service.restoreProduct(901);
+    const restoreReq = httpMock.expectOne(`${environment.apiBaseUrl}/admin/products/901/restore`);
+    expect(restoreReq.request.method).toBe('PATCH');
+    restoreReq.flush(null, { status: 204, statusText: 'No Content' });
+    await expect(restorePromise).resolves.toBeUndefined();
+
+    const permPromise = service.permanentDeleteProduct(901);
+    const permReq = httpMock.expectOne(`${environment.apiBaseUrl}/admin/products/901/permanent`);
+    expect(permReq.request.method).toBe('DELETE');
+    permReq.flush(null, { status: 204, statusText: 'No Content' });
+    await expect(permPromise).resolves.toBeUndefined();
+
+    const clearPromise = service.clearDeletedProducts();
+    const clearReq = httpMock.expectOne(`${environment.apiBaseUrl}/admin/products/deleted`);
+    expect(clearReq.request.method).toBe('DELETE');
+    clearReq.flush({
+      statusCode: 200,
+      message: 'Deleted products cleared successfully',
+      timestamp: '2026-11-05T12:05:00Z',
+      payload: { deletedCount: 3 },
+    });
+    expect(await clearPromise).toEqual({ deletedCount: 3 });
+  });
+
+  it('listDeletedVariants(), restoreVariant(), permanentDeleteVariant(), and clearDeletedVariants() target verified variant trash endpoints', async () => {
+    const listPromise = service.listDeletedVariants({ searchTerm: 'TEE', page: 0, size: 20 });
+    const listReq = httpMock.expectOne(
+      (r) =>
+        r.url === `${environment.apiBaseUrl}/admin/products/variants/deleted` &&
+        r.params.get('searchTerm') === 'TEE',
+    );
+    expect(listReq.request.method).toBe('GET');
+    listReq.flush({
+      statusCode: 200,
+      message: 'Deleted variants retrieved successfully',
+      timestamp: '2026-11-05T12:00:00Z',
+      page: 1,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+      first: true,
+      last: true,
+      empty: false,
+      hasNext: false,
+      hasPrevious: false,
+      payload: [mockVariant],
+    });
+    expect((await listPromise).content).toEqual([mockVariant]);
+
+    const restorePromise = service.restoreVariant('var-101');
+    const restoreReq = httpMock.expectOne(
+      `${environment.apiBaseUrl}/admin/products/variants/var-101/restore`,
+    );
+    expect(restoreReq.request.method).toBe('PATCH');
+    restoreReq.flush(null, { status: 204, statusText: 'No Content' });
+    await expect(restorePromise).resolves.toBeUndefined();
+
+    const permPromise = service.permanentDeleteVariant('var-101');
+    const permReq = httpMock.expectOne(
+      `${environment.apiBaseUrl}/admin/products/variants/var-101/permanent`,
+    );
+    expect(permReq.request.method).toBe('DELETE');
+    permReq.flush(null, { status: 204, statusText: 'No Content' });
+    await expect(permPromise).resolves.toBeUndefined();
+
+    const clearPromise = service.clearDeletedVariants();
+    const clearReq = httpMock.expectOne(
+      `${environment.apiBaseUrl}/admin/products/variants/deleted`,
+    );
+    expect(clearReq.request.method).toBe('DELETE');
+    clearReq.flush({
+      statusCode: 200,
+      message: 'Deleted variants cleared successfully',
+      timestamp: '2026-11-05T12:05:00Z',
+      payload: { deletedCount: 2 },
+    });
+    expect(await clearPromise).toEqual({ deletedCount: 2 });
+  });
 });

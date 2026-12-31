@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { DEFAULT_FEATURE_FLAGS, FEATURE_FLAGS } from '../../core/config/feature-flags';
 import { FleetRealtimeService } from './fleet-realtime.service';
 
 describe('FleetRealtimeService', () => {
@@ -7,7 +8,13 @@ describe('FleetRealtimeService', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [FleetRealtimeService],
+      providers: [
+        FleetRealtimeService,
+        {
+          provide: FEATURE_FLAGS,
+          useValue: { ...DEFAULT_FEATURE_FLAGS, dispatchMapEnabled: true },
+        },
+      ],
     });
     service = TestBed.inject(FleetRealtimeService);
   });
@@ -60,5 +67,18 @@ describe('FleetRealtimeService', () => {
     service.disconnect();
     expect(service.couriers()).toEqual({});
     expect(service.onlineCount()).toBe(0);
+  });
+
+  it('connect() is a no-op when dispatchMapEnabled is false (default)', () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [FleetRealtimeService],
+    });
+    const gated = TestBed.inject(FleetRealtimeService);
+
+    gated.connect();
+    expect(gated.couriers()).toEqual({});
+    expect(gated.onlineCount()).toBe(0);
+    gated.disconnect();
   });
 });

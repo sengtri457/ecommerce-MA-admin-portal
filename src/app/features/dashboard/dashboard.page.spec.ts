@@ -23,6 +23,7 @@ describe('DashboardPage', () => {
   let mockAnalyticsApi: {
     getSummary: ReturnType<typeof vi.fn>;
     getSalesAnalytics: ReturnType<typeof vi.fn>;
+    getTopProducts: ReturnType<typeof vi.fn>;
   };
   let mockOrdersApi: { list: ReturnType<typeof vi.fn> };
 
@@ -61,6 +62,16 @@ describe('DashboardPage', () => {
     mockAnalyticsApi = {
       getSummary: vi.fn().mockResolvedValue(mockSummary),
       getSalesAnalytics: vi.fn().mockResolvedValue(mockAnalytics),
+      getTopProducts: vi.fn().mockResolvedValue([
+        {
+          productId: 101,
+          title: 'Silk Resort Shirt',
+          brand: 'MA Atelier',
+          unitsSold: 42,
+          grossRevenue: 2520,
+          orderCount: 31,
+        },
+      ]),
     };
 
     mockOrdersApi = {
@@ -109,6 +120,9 @@ describe('DashboardPage', () => {
     expect(el.textContent).toContain('540');
     expect(el.textContent).toContain('812');
     expect(el.textContent).toContain('4 Variants');
+    expect(el.querySelector('[data-testid="top-products-widget"]')?.textContent).toContain(
+      'Silk Resort Shirt',
+    );
     expect(el.textContent).not.toContain('91.8%');
     expect(el.textContent).not.toContain('28 packaging');
     expect(el.textContent).not.toContain('92% Busy');

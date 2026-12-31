@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  HostListener,
   computed,
   effect,
   inject,
@@ -247,7 +248,7 @@ function toIsoDayEnd(dateInput: string): string | undefined {
                         >
                           {{ order.orderNumber }}
                         </button>
-                        <app-copy-button [text]="order.orderNumber" label="Order #" />
+                        <app-copy-button [text]="order.orderNumber" [iconOnly]="true" label="Order #" />
                       </div>
                     </td>
                     <td class="px-4 py-3.5 whitespace-nowrap font-medium text-neutral-800">
@@ -314,12 +315,15 @@ function toIsoDayEnd(dateInput: string): string | undefined {
       @if (selectedOrderId() !== null) {
         <div
           class="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-xs transition-opacity"
+          (click)="closeDrawer()"
           role="dialog"
           aria-modal="true"
           aria-labelledby="drawer-title"
+          data-testid="order-detail-drawer"
         >
           <div
             class="w-full max-w-2xl bg-white h-full shadow-2xl border-l border-neutral-200 flex flex-col animate-in slide-in-from-right duration-200"
+            (click)="$event.stopPropagation()"
           >
             <!-- Drawer Header -->
             <div class="px-6 py-5 border-b border-neutral-200 flex items-center justify-between bg-neutral-50/50">
@@ -328,7 +332,7 @@ function toIsoDayEnd(dateInput: string): string | undefined {
                   <div class="flex flex-wrap items-center gap-2">
                     <h2 id="drawer-title" class="text-base font-bold text-neutral-900 flex items-center gap-1.5">
                       <span>Order {{ header.orderNumber }}</span>
-                      <app-copy-button [text]="header.orderNumber" label="Order #" />
+                      <app-copy-button [text]="header.orderNumber" [iconOnly]="true" label="Order #" />
                     </h2>
                     <app-status-badge [status]="header.status" size="sm" />
                   </div>
@@ -779,6 +783,13 @@ export class OrdersPage {
         queryParams: { orderId: null },
         queryParamsHandling: 'merge',
       });
+    }
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.selectedOrderId() !== null) {
+      this.closeDrawer();
     }
   }
 

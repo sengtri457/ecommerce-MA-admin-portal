@@ -96,11 +96,14 @@ export class AuthService {
 
   private handleAuthStateChange(event: AuthChangeEvent, session: Session | null): void {
     if (!session) {
-      // Supabase emits an INITIAL_SESSION(null) when no cloud session exists; preserve active demo/dev-token session in mock mode.
+      // Supabase emits INITIAL_SESSION(null) when no cloud session exists; preserve active or stored
+      // demo/dev-token sessions during cold boot so page reloads never wipe sessionStorage.
       if (
         event === 'INITIAL_SESSION' &&
         environment.useMockData &&
-        (this.isMockDemoSession() || this.tokenProvider.isDevLiveMode())
+        (this.isMockDemoSession() ||
+          this.tokenProvider.isDevLiveMode() ||
+          this.tokenProvider.getStoredDevLiveToken() !== null)
       ) {
         return;
       }

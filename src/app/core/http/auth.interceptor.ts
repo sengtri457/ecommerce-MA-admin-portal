@@ -20,19 +20,26 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 
   const tokenProvider = inject(AuthTokenProvider);
 
-  return from(tokenProvider.getAccessToken()).pipe(
-    switchMap((token) => {
-      const setHeaders: Record<string, string> = {};
+  const forwardWithToken = (token: string | null) => {
+    const setHeaders: Record<string, string> = {};
 
-      if (!req.headers.has('X-Request-ID')) {
-        setHeaders['X-Request-ID'] = generateRequestId();
-      }
+    if (!req.headers.has('X-Request-ID')) {
+      setHeaders['X-Request-ID'] = generateRequestId();
+    }
 
-      if (token && !req.headers.has('Authorization')) {
-        setHeaders['Authorization'] = `Bearer ${token}`;
-      }
+    if (token && !req.headers.has('Authorization')) {
+      setHeaders['Authorization'] = `Bearer ${token}`;
+    }
 
-      return next(Object.keys(setHeaders).length > 0 ? req.clone({ setHeaders }) : req);
-    }),
-  );
+    return next(Object.keys(setHeaders).length > 0 ? req.clone({ setHeaders }) : req);
+  };
+
+  // Fast synchronous path when the token is already cached in memory
+  const cachedToken =
+    typeof tokenProvider.accessToken === 'function' ? tokenProvider.accessToken() : null;
+  if (cachedToken) {
+    return forwardWithToken(cachedToken);
+  }
+
+  return from(tokenProvider.getAccessToken()).pipe(switchMap((token) => forwardWithToken(token)));
 };

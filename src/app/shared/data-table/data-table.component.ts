@@ -24,6 +24,7 @@ import {
   stockFeatures,
   tableFeatures,
 } from '@tanstack/angular-table';
+import { toDebouncedSignal } from '../utils/use-debounced';
 
 const features = tableFeatures(stockFeatures);
 
@@ -41,8 +42,10 @@ const features = tableFeatures(stockFeatures);
             <input
               type="text"
               [ngModel]="globalFilter()"
-              (ngModelChange)="globalFilter.set($event)"
+              (ngModelChange)="onFilterInput($event)"
               [placeholder]="filterPlaceholder()"
+              aria-label="Search table"
+              data-testid="data-table-search-input"
               class="w-full pl-9 pr-3 py-1.5 border border-neutral-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-neutral-900"
             />
             <svg
@@ -50,19 +53,23 @@ const features = tableFeatures(stockFeatures);
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
+              aria-hidden="true"
             >
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
           </div>
 
           <div class="flex items-center gap-2 text-xs text-neutral-500">
-            <span>Show</span>
+            <label for="data-table-page-size">Show</label>
             <select
-              [ngModel]="pagination().pageSize"
+              id="data-table-page-size"
+              [ngModel]="effectivePageSize()"
               (ngModelChange)="setPageSize($event)"
+              data-testid="data-table-page-size"
               class="px-2 py-1 border border-neutral-300 rounded bg-white text-xs font-medium focus:outline-none cursor-pointer"
             >
               <option [value]="10">10</option>
+              <option [value]="20">20</option>
               <option [value]="25">25</option>
               <option [value]="50">50</option>
             </select>
@@ -79,6 +86,7 @@ const features = tableFeatures(stockFeatures);
               <tr>
                 @for (header of headerGroup.headers; track header.id) {
                   <th
+                    scope="col"
                     class="py-3 px-4 select-none whitespace-nowrap"
                     [class.cursor-pointer]="header.column.getCanSort()"
                     [class.hover:bg-neutral-100]="header.column.getCanSort()"
@@ -91,7 +99,7 @@ const features = tableFeatures(stockFeatures);
                       </ng-container>
 
                       @if (header.column.getCanSort()) {
-                        <span class="text-neutral-400 text-xs">
+                        <span class="text-neutral-400 text-xs" aria-hidden="true">
                           @switch (header.column.getIsSorted()) {
                             @case ('asc') { <span>↑</span> }
                             @case ('desc') { <span>↓</span> }
@@ -123,7 +131,7 @@ const features = tableFeatures(stockFeatures);
               <tr>
                 <td [attr.colspan]="columns().length" class="p-8 text-center">
                   <div class="max-w-md mx-auto text-red-600">
-                    <svg class="w-8 h-8 mx-auto mb-2 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <svg class="w-8 h-8 mx-auto mb-2 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                     </svg>
                     <p class="font-medium text-sm">{{ error() }}</p>
@@ -134,7 +142,7 @@ const features = tableFeatures(stockFeatures);
               <!-- Empty state -->
               <tr>
                 <td [attr.colspan]="columns().length" class="p-12 text-center text-neutral-500">
-                  <svg class="w-10 h-10 mx-auto text-neutral-300 mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <svg class="w-10 h-10 mx-auto text-neutral-300 mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" />
                   </svg>
                   <p class="font-medium text-sm text-neutral-700">{{ emptyMessage() }}</p>
@@ -142,7 +150,7 @@ const features = tableFeatures(stockFeatures);
                   @if (globalFilter()) {
                     <button
                       type="button"
-                      (click)="globalFilter.set('')"
+                      (click)="clearSearch()"
                       class="mt-3.5 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-neutral-700 bg-neutral-100 hover:bg-neutral-200 border border-neutral-200 rounded-lg cursor-pointer transition-colors"
                     >
                       Clear Search Filter
@@ -174,7 +182,7 @@ const features = tableFeatures(stockFeatures);
       <!-- Pagination bar -->
       @if (!loading() && !error() && table.getRowModel().rows.length > 0) {
         <div class="px-4 py-3 border-t border-neutral-200 bg-neutral-50/50 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-neutral-600">
-          <div>
+          <div data-testid="data-table-summary">
             Showing
             <span class="font-semibold text-neutral-900">{{ startIndex() }}</span>
             to
@@ -187,19 +195,21 @@ const features = tableFeatures(stockFeatures);
           <div class="flex items-center gap-1.5">
             <button
               type="button"
-              (click)="table.previousPage()"
-              [disabled]="!table.getCanPreviousPage()"
+              (click)="goToPreviousPage()"
+              [disabled]="!canGoPrevious()"
+              data-testid="data-table-prev-btn"
               class="px-2.5 py-1 border border-neutral-300 rounded-md bg-white hover:bg-neutral-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium transition-colors cursor-pointer"
             >
               Previous
             </button>
-            <span class="px-2 text-neutral-700">
+            <span class="px-2 text-neutral-700" data-testid="data-table-page-indicator">
               Page <span class="font-semibold">{{ currentPage() }}</span> of <span class="font-semibold">{{ pageCount() }}</span>
             </span>
             <button
               type="button"
-              (click)="table.nextPage()"
-              [disabled]="!table.getCanNextPage()"
+              (click)="goToNextPage()"
+              [disabled]="!canGoNext()"
+              data-testid="data-table-next-btn"
               class="px-2.5 py-1 border border-neutral-300 rounded-md bg-white hover:bg-neutral-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium transition-colors cursor-pointer"
             >
               Next
@@ -220,62 +230,167 @@ export class DataTableComponent<T extends Record<string, any>> {
   readonly filterPlaceholder = input<string>('Search table...');
   readonly initialPageSize = input<number>(10);
 
+  // Optional server-side manual pagination & debounced search mode (Phase 11)
+  readonly manualPagination = input<boolean>(false);
+  readonly totalElements = input<number>(0);
+  readonly pageIndex = input<number>(0);
+  readonly pageSize = input<number | null>(null);
+
   readonly rowClick = output<T>();
+  readonly pageChange = output<number>();
+  readonly pageSizeChange = output<number>();
+  readonly searchChange = output<string>();
 
   protected readonly sorting = signal<SortingState>([]);
   protected readonly pagination = signal<PaginationState>({ pageIndex: 0, pageSize: 10 });
   protected readonly globalFilter = signal<string>('');
+  protected readonly debouncedSearch = toDebouncedSignal(this.globalFilter, 300);
+
+  private hasEmittedSearchOnce = false;
+  private lastEmittedSearch = '';
 
   protected readonly skeletonRows = [1, 2, 3, 4, 5];
 
+  protected readonly effectivePageIndex = computed<number>(() =>
+    this.manualPagination() ? Math.max(0, this.pageIndex()) : this.pagination().pageIndex,
+  );
+
+  protected readonly effectivePageSize = computed<number>(() => {
+    if (this.manualPagination()) {
+      return this.pageSize() ?? this.initialPageSize();
+    }
+    return this.pagination().pageSize;
+  });
+
   constructor() {
     effect(() => {
-      const size = this.initialPageSize();
-      this.pagination.update((prev) => ({ ...prev, pageSize: size }));
+      const size = this.pageSize() ?? this.initialPageSize();
+      this.pagination.update((prev) => (prev.pageSize === size ? prev : { ...prev, pageSize: size }));
+    });
+
+    effect(() => {
+      const query = this.debouncedSearch();
+      if (!this.hasEmittedSearchOnce) {
+        this.hasEmittedSearchOnce = true;
+        this.lastEmittedSearch = query;
+        return;
+      }
+      if (query === this.lastEmittedSearch) {
+        return;
+      }
+      this.lastEmittedSearch = query;
+
+      if (this.manualPagination()) {
+        this.searchChange.emit(query);
+        this.pageChange.emit(0);
+      } else {
+        this.pagination.update((prev) => ({ ...prev, pageIndex: 0 }));
+      }
     });
   }
 
-  protected readonly table = injectTable(() => ({
-    features,
-    data: this.data(),
-    columns: this.columns(),
-    createCoreRowModel: createCoreRowModel(),
-    createSortedRowModel: createSortedRowModel(),
-    createPaginatedRowModel: createPaginatedRowModel(),
-    createFilteredRowModel: createFilteredRowModel(),
-    state: {
-      sorting: this.sorting(),
-      pagination: this.pagination(),
-      globalFilter: this.globalFilter(),
-    },
-    onSortingChange: (updater) => {
-      this.sorting.update(typeof updater === 'function' ? updater : () => updater);
-    },
-    onPaginationChange: (updater) => {
-      this.pagination.update(typeof updater === 'function' ? updater : () => updater);
-    },
-    onGlobalFilterChange: (updater) => {
-      this.globalFilter.update(typeof updater === 'function' ? updater : () => updater);
-    },
-  }));
+  protected readonly table = injectTable(() => {
+    const manual = this.manualPagination();
+    const activePagination: PaginationState = {
+      pageIndex: this.effectivePageIndex(),
+      pageSize: this.effectivePageSize(),
+    };
 
-  protected readonly totalRows = computed(() => this.table.getFilteredRowModel().rows.length);
+    return {
+      features,
+      data: this.data(),
+      columns: this.columns(),
+      manualPagination: manual,
+      manualFiltering: manual,
+      rowCount: manual ? this.totalElements() : undefined,
+      createCoreRowModel: createCoreRowModel(),
+      createSortedRowModel: createSortedRowModel(),
+      createPaginatedRowModel: createPaginatedRowModel(),
+      createFilteredRowModel: createFilteredRowModel(),
+      state: {
+        sorting: this.sorting(),
+        pagination: activePagination,
+        globalFilter: manual ? '' : this.globalFilter(),
+      },
+      onSortingChange: (updater) => {
+        this.sorting.update(typeof updater === 'function' ? updater : () => updater);
+      },
+      onPaginationChange: (updater) => {
+        const next = typeof updater === 'function' ? updater(activePagination) : updater;
+        this.pagination.set(next);
+        if (manual) {
+          if (next.pageSize !== activePagination.pageSize) {
+            this.pageSizeChange.emit(next.pageSize);
+            this.pageChange.emit(0);
+          } else if (next.pageIndex !== activePagination.pageIndex) {
+            this.pageChange.emit(next.pageIndex);
+          }
+        }
+      },
+      onGlobalFilterChange: (updater) => {
+        this.globalFilter.update(typeof updater === 'function' ? updater : () => updater);
+      },
+    };
+  });
 
-  protected readonly currentPage = computed(() => this.pagination().pageIndex + 1);
+  protected readonly totalRows = computed(() =>
+    this.manualPagination() ? this.totalElements() : this.table.getFilteredRowModel().rows.length,
+  );
 
-  protected readonly pageCount = computed(() => Math.max(1, this.table.getPageCount()));
+  protected readonly currentPage = computed(() => this.effectivePageIndex() + 1);
+
+  protected readonly pageCount = computed(() => {
+    if (this.manualPagination()) {
+      const size = Math.max(1, this.effectivePageSize());
+      return Math.max(1, Math.ceil(this.totalElements() / size));
+    }
+    return Math.max(1, this.table.getPageCount());
+  });
 
   protected readonly startIndex = computed(() => {
     if (this.totalRows() === 0) return 0;
-    return this.pagination().pageIndex * this.pagination().pageSize + 1;
+    return this.effectivePageIndex() * this.effectivePageSize() + 1;
   });
 
-  protected readonly endIndex = computed(() => {
-    return Math.min(
-      this.totalRows(),
-      (this.pagination().pageIndex + 1) * this.pagination().pageSize
-    );
-  });
+  protected readonly endIndex = computed(() =>
+    Math.min(this.totalRows(), (this.effectivePageIndex() + 1) * this.effectivePageSize()),
+  );
+
+  protected readonly canGoPrevious = computed(() =>
+    this.manualPagination() ? this.effectivePageIndex() > 0 : this.table.getCanPreviousPage(),
+  );
+
+  protected readonly canGoNext = computed(() =>
+    this.manualPagination()
+      ? this.effectivePageIndex() + 1 < this.pageCount()
+      : this.table.getCanNextPage(),
+  );
+
+  protected onFilterInput(value: string): void {
+    this.globalFilter.set(value);
+  }
+
+  protected clearSearch(): void {
+    this.globalFilter.set('');
+  }
+
+  protected goToPreviousPage(): void {
+    if (!this.canGoPrevious()) return;
+    if (this.manualPagination()) {
+      this.pageChange.emit(this.effectivePageIndex() - 1);
+    } else {
+      this.table.previousPage();
+    }
+  }
+
+  protected goToNextPage(): void {
+    if (!this.canGoNext()) return;
+    if (this.manualPagination()) {
+      this.pageChange.emit(this.effectivePageIndex() + 1);
+    } else {
+      this.table.nextPage();
+    }
+  }
 
   protected onRowClicked(row: Row<StockFeatures, T>): void {
     this.rowClick.emit(row.original);
@@ -283,6 +398,11 @@ export class DataTableComponent<T extends Record<string, any>> {
 
   protected setPageSize(val: string | number): void {
     const size = Number(val);
-    this.table.setPageSize(size);
+    if (this.manualPagination()) {
+      this.pageSizeChange.emit(size);
+      this.pageChange.emit(0);
+    } else {
+      this.table.setPageSize(size);
+    }
   }
 }

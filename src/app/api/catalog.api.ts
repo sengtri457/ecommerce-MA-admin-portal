@@ -14,6 +14,10 @@ import {
 } from '../core/http/api-response.model';
 import { PagedResponse } from '../models/pagination';
 import {
+  AdminDeletedProduct,
+  DeletedCountResponse,
+  DeletedProductListParams,
+  DeletedVariantListParams,
   ProductDetail,
   ProductImage,
   ProductListParams,
@@ -203,5 +207,99 @@ export class CatalogApi {
       this.http.delete<null>(`${this.baseUrl}/variants/${variantId}`),
     );
     unwrapOptionalSuccessResponse(res);
+  }
+
+  // --- Soft-Delete Trash & Restore Endpoints (Phase 9D) ---
+
+  async listDeleted(
+    params?: DeletedProductListParams,
+    signal?: AbortSignal,
+  ): Promise<PagedResponse<AdminDeletedProduct>> {
+    const httpParams = buildHttpParams({
+      page: params?.page,
+      size: params?.size,
+      sort: params?.sort,
+      searchTerm: params?.searchTerm,
+      departmentId: params?.departmentId,
+      categoryId: params?.categoryId,
+      subcategoryId: params?.subcategoryId,
+      deletedFrom: params?.deletedFrom,
+      deletedTo: params?.deletedTo,
+    });
+
+    const res = await toAbortablePromise(
+      this.http.get<
+        BackendPaginationResponse<AdminDeletedProduct> | PagedResponse<AdminDeletedProduct>
+      >(`${this.baseUrl}/deleted`, { params: httpParams }),
+      signal,
+    );
+
+    return normalizePaginationResponse<AdminDeletedProduct>(res);
+  }
+
+  async restoreProduct(id: number | string): Promise<void> {
+    const res = await firstValueFrom(
+      this.http.patch<null>(`${this.baseUrl}/${id}/restore`, null),
+    );
+    unwrapOptionalSuccessResponse(res);
+  }
+
+  async permanentDeleteProduct(id: number | string): Promise<void> {
+    const res = await firstValueFrom(
+      this.http.delete<null>(`${this.baseUrl}/${id}/permanent`),
+    );
+    unwrapOptionalSuccessResponse(res);
+  }
+
+  async clearDeletedProducts(): Promise<DeletedCountResponse> {
+    const res = await firstValueFrom(
+      this.http.delete<BackendSuccessResponse<DeletedCountResponse>>(`${this.baseUrl}/deleted`),
+    );
+    return unwrapSuccessResponse<DeletedCountResponse>(res);
+  }
+
+  async listDeletedVariants(
+    params?: DeletedVariantListParams,
+    signal?: AbortSignal,
+  ): Promise<PagedResponse<ProductVariant>> {
+    const httpParams = buildHttpParams({
+      page: params?.page,
+      size: params?.size,
+      sort: params?.sort,
+      searchTerm: params?.searchTerm,
+    });
+
+    const res = await toAbortablePromise(
+      this.http.get<BackendPaginationResponse<ProductVariant> | PagedResponse<ProductVariant>>(
+        `${this.baseUrl}/variants/deleted`,
+        { params: httpParams },
+      ),
+      signal,
+    );
+
+    return normalizePaginationResponse<ProductVariant>(res);
+  }
+
+  async restoreVariant(variantId: string): Promise<void> {
+    const res = await firstValueFrom(
+      this.http.patch<null>(`${this.baseUrl}/variants/${variantId}/restore`, null),
+    );
+    unwrapOptionalSuccessResponse(res);
+  }
+
+  async permanentDeleteVariant(variantId: string): Promise<void> {
+    const res = await firstValueFrom(
+      this.http.delete<null>(`${this.baseUrl}/variants/${variantId}/permanent`),
+    );
+    unwrapOptionalSuccessResponse(res);
+  }
+
+  async clearDeletedVariants(): Promise<DeletedCountResponse> {
+    const res = await firstValueFrom(
+      this.http.delete<BackendSuccessResponse<DeletedCountResponse>>(
+        `${this.baseUrl}/variants/deleted`,
+      ),
+    );
+    return unwrapSuccessResponse<DeletedCountResponse>(res);
   }
 }

@@ -16,6 +16,7 @@ import {
 import { ReviewsApi } from '../../api/reviews.api';
 import { normalizeApiError } from '../../core/http/api-adapter';
 import { AdminReview } from '../../models/review';
+import { PagedResponse } from '../../models/pagination';
 import { ConfirmDialogService } from '../../shared/confirm-dialog/confirm-dialog.service';
 import { ToastService } from '../../shared/toast/toast.service';
 
@@ -346,12 +347,41 @@ export class ReviewsPage {
 
   protected readonly deleteMutation = injectMutation(() => ({
     mutationFn: (reviewId: string) => this.reviewsApi.delete(reviewId),
+    onMutate: async (reviewId: string) => {
+      await this.qc.cancelQueries({ queryKey: ['admin', 'reviews'] });
+      const previousPages = this.qc.getQueriesData<PagedResponse<AdminReview>>({
+        queryKey: ['admin', 'reviews'],
+      });
+      this.qc.setQueriesData<PagedResponse<AdminReview>>(
+        { queryKey: ['admin', 'reviews'] },
+        (old) => {
+          if (!old) return old;
+          const nextContent = old.content.filter((r) => r.id !== reviewId);
+          if (nextContent.length === old.content.length) return old;
+          const nextTotal = Math.max(0, old.totalElements - 1);
+          return {
+            ...old,
+            content: nextContent,
+            totalElements: nextTotal,
+            totalPages: old.size > 0 ? Math.ceil(nextTotal / old.size) : old.totalPages,
+          };
+        },
+      );
+      return { previousPages };
+    },
     onSuccess: () => {
-      void this.qc.invalidateQueries({ queryKey: ['admin', 'reviews'] });
       this.toast.success('Review permanently deleted.');
     },
-    onError: (err: unknown) => {
+    onError: (err: unknown, _reviewId, context) => {
+      if (context?.previousPages) {
+        for (const [key, data] of context.previousPages) {
+          this.qc.setQueryData(key, data);
+        }
+      }
       this.toast.error(normalizeApiError(err).message);
+    },
+    onSettled: () => {
+      void this.qc.invalidateQueries({ queryKey: ['admin', 'reviews'] });
     },
   }));
 

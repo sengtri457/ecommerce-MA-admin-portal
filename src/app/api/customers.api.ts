@@ -11,7 +11,12 @@ import {
   BackendPaginationResponse,
   BackendSuccessResponse,
 } from '../core/http/api-response.model';
-import { AdminUser, AdminUserListParams } from '../models/customer';
+import {
+  AdminUser,
+  AdminUserListParams,
+  UpdateUserRoleRequest,
+  UpdateUserStatusRequest,
+} from '../models/customer';
 import { PagedResponse } from '../models/pagination';
 
 export type { AdminUserListParams } from '../models/customer';
@@ -63,6 +68,30 @@ export class CustomersApi {
     const res = await toAbortablePromise(
       this.http.get<BackendSuccessResponse<AdminUser>>(`${this.baseUrl}/${userId}`),
       signal,
+    );
+    return unwrapSuccessResponse<AdminUser>(res);
+  }
+
+  async updateRole(userId: string, request: UpdateUserRoleRequest): Promise<AdminUser> {
+    const reason = request.reason?.trim();
+    const body: UpdateUserRoleRequest = {
+      role: request.role,
+      ...(reason ? { reason } : {}),
+    };
+    const res = await firstValueFrom(
+      this.http.patch<BackendSuccessResponse<AdminUser>>(`${this.baseUrl}/${userId}/role`, body),
+    );
+    return unwrapSuccessResponse<AdminUser>(res);
+  }
+
+  async updateStatus(userId: string, request: UpdateUserStatusRequest): Promise<AdminUser> {
+    const reason = request.reason?.trim();
+    const body: UpdateUserStatusRequest = {
+      active: request.active,
+      ...(reason ? { reason } : {}),
+    };
+    const res = await firstValueFrom(
+      this.http.patch<BackendSuccessResponse<AdminUser>>(`${this.baseUrl}/${userId}/status`, body),
     );
     return unwrapSuccessResponse<AdminUser>(res);
   }

@@ -102,6 +102,53 @@ export interface ProductListParams {
   sizes?: string[] | null;
 }
 
+/**
+ * Mirrors Spring Boot `AdminDeletedProductResponse` returned by
+ * `GET /api/v1/admin/products/deleted`.
+ */
+export interface AdminDeletedProduct {
+  id: number;
+  uuidId: string;
+  title: string;
+  brand: string;
+  basePrice: number;
+  originalPrice: number;
+  discountPercent: number;
+  thumbnailUrl: string | null;
+  departmentName: string | null;
+  categoryName: string | null;
+  subcategoryName: string | null;
+  isActive: boolean | null;
+  deletedAt: string;
+}
+
+export interface DeletedProductListParams {
+  page?: number;
+  size?: number;
+  sort?: string | null;
+  searchTerm?: string | null;
+  departmentId?: string | null;
+  categoryId?: string | null;
+  subcategoryId?: string | null;
+  deletedFrom?: string | null;
+  deletedTo?: string | null;
+}
+
+export interface DeletedVariantListParams {
+  page?: number;
+  size?: number;
+  sort?: string | null;
+  searchTerm?: string | null;
+}
+
+/**
+ * Mirrors Spring Boot `DeletedCountResponse` returned by
+ * `DELETE /api/v1/admin/products/deleted` and `DELETE /api/v1/admin/products/variants/deleted`.
+ */
+export interface DeletedCountResponse {
+  deletedCount: number;
+}
+
 /** @deprecated Legacy mock-only shape retained for MockDbService & Phase 6 transition. */
 export interface Product {
   id: string;

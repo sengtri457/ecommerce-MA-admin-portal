@@ -99,4 +99,52 @@ describe('CustomersApi', () => {
     expect(res.id).toBe('user-uuid-001');
     expect(res.fullName).toBe('Bopha Vorn');
   });
+
+  it('updateRole() sends PATCH /admin/users/{userId}/role and unwraps updated AdminUser', async () => {
+    const promise = service.updateRole('user-uuid-001', {
+      role: 'ROLE_STAFF',
+      reason: '  Promoted to store operations  ',
+    });
+
+    const req = httpMock.expectOne(`${environment.apiBaseUrl}/admin/users/user-uuid-001/role`);
+    expect(req.request.method).toBe('PATCH');
+    expect(req.request.body).toEqual({
+      role: 'ROLE_STAFF',
+      reason: 'Promoted to store operations',
+    });
+
+    req.flush({
+      statusCode: 200,
+      message: 'User role updated successfully',
+      timestamp: '2026-11-05T10:05:00Z',
+      payload: { ...mockUser, role: 'ROLE_STAFF' },
+    });
+
+    const res = await promise;
+    expect(res.role).toBe('ROLE_STAFF');
+  });
+
+  it('updateStatus() sends PATCH /admin/users/{userId}/status and unwraps updated AdminUser', async () => {
+    const promise = service.updateStatus('user-uuid-001', {
+      active: false,
+      reason: 'Fraud investigation',
+    });
+
+    const req = httpMock.expectOne(`${environment.apiBaseUrl}/admin/users/user-uuid-001/status`);
+    expect(req.request.method).toBe('PATCH');
+    expect(req.request.body).toEqual({
+      active: false,
+      reason: 'Fraud investigation',
+    });
+
+    req.flush({
+      statusCode: 200,
+      message: 'User status updated successfully',
+      timestamp: '2026-11-05T10:06:00Z',
+      payload: { ...mockUser, active: false },
+    });
+
+    const res = await promise;
+    expect(res.active).toBe(false);
+  });
 });

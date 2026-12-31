@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  HostListener,
   computed,
   effect,
   inject,
@@ -9,20 +10,36 @@ import {
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { injectQuery, injectQueryClient } from '@tanstack/angular-query-experimental';
+import {
+  injectMutation,
+  injectQuery,
+  injectQueryClient,
+} from '@tanstack/angular-query-experimental';
 import { CustomersApi } from '../../api/customers.api';
 import { OrdersApi } from '../../api/orders.api';
-import { AdminUser } from '../../models/customer';
+import { AuthService } from '../../core/auth/auth.service';
+import { normalizeApiError } from '../../core/http/api-adapter';
+import {
+  ALL_USER_ROLES,
+  AdminUser,
+  UpdateUserRoleRequest,
+  UpdateUserStatusRequest,
+  UserRole,
+  formatUserRole,
+} from '../../models/customer';
 import {
   OrderSummary,
   formatOrderCurrency,
   formatOrderPaymentMethod,
 } from '../../models/order';
+import { ConfirmDialogService } from '../../shared/confirm-dialog/confirm-dialog.service';
 import { CopyButtonComponent } from '../../shared/copy-button/copy-button.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
+import { ToastService } from '../../shared/toast/toast.service';
 import { toDebouncedSignal } from '../../shared/utils/use-debounced';
 
 type ActiveFilter = 'ALL' | 'ACTIVE' | 'INACTIVE';
+type RoleFilter = UserRole | 'ALL';
 
 @Component({
   selector: 'app-customers-page',
@@ -100,21 +117,37 @@ type ActiveFilter = 'ALL' | 'ACTIVE' | 'INACTIVE';
           />
         </div>
 
-        <div class="flex items-center gap-1.5" role="group" aria-label="Filter by account status">
-          @for (tab of statusTabs; track tab.key) {
-            <button
-              type="button"
-              (click)="onActiveFilterChange(tab.key)"
-              [attr.data-testid]="'customer-status-filter-' + tab.key"
-              [class.bg-neutral-900]="activeFilter() === tab.key"
-              [class.text-white]="activeFilter() === tab.key"
-              [class.bg-neutral-100]="activeFilter() !== tab.key"
-              [class.text-neutral-700]="activeFilter() !== tab.key"
-              class="px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
-            >
-              {{ tab.label }}
-            </button>
-          }
+        <div class="flex flex-wrap items-center gap-2">
+          <select
+            [ngModel]="roleFilter()"
+            (ngModelChange)="onRoleFilterChange($event)"
+            aria-label="Filter by user role"
+            data-testid="customer-role-filter"
+            class="px-3 py-1.5 text-xs font-medium bg-white border border-neutral-300 rounded-lg text-neutral-700 cursor-pointer focus:outline-none focus:ring-2 focus:ring-neutral-900"
+          >
+            <option value="ROLE_CUSTOMER">Customers</option>
+            <option value="ALL">All Roles</option>
+            <option value="ROLE_STAFF">Staff</option>
+            <option value="ROLE_COURIER">Couriers</option>
+            <option value="ROLE_ADMIN">Admins</option>
+          </select>
+
+          <div class="flex items-center gap-1.5" role="group" aria-label="Filter by account status">
+            @for (tab of statusTabs; track tab.key) {
+              <button
+                type="button"
+                (click)="onActiveFilterChange(tab.key)"
+                [attr.data-testid]="'customer-status-filter-' + tab.key"
+                [class.bg-neutral-900]="activeFilter() === tab.key"
+                [class.text-white]="activeFilter() === tab.key"
+                [class.bg-neutral-100]="activeFilter() !== tab.key"
+                [class.text-neutral-700]="activeFilter() !== tab.key"
+                class="px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+              >
+                {{ tab.label }}
+              </button>
+            }
+          </div>
         </div>
       </div>
 
@@ -149,6 +182,7 @@ type ActiveFilter = 'ALL' | 'ACTIVE' | 'INACTIVE';
                 <tr>
                   <th scope="col" class="px-5 py-3.5">Customer</th>
                   <th scope="col" class="px-5 py-3.5">Phone</th>
+                  <th scope="col" class="px-5 py-3.5">Role</th>
                   <th scope="col" class="px-5 py-3.5">Tier</th>
                   <th scope="col" class="px-5 py-3.5">Status</th>
                   <th scope="col" class="px-5 py-3.5">Joined</th>
@@ -184,6 +218,12 @@ type ActiveFilter = 'ALL' | 'ACTIVE' | 'INACTIVE';
 
                     <td class="px-5 py-4 font-mono text-neutral-700 whitespace-nowrap">
                       {{ cust.phoneNumber || 'Not provided' }}
+                    </td>
+
+                    <td class="px-5 py-4 whitespace-nowrap">
+                      <span class="px-2 py-0.5 rounded-full font-semibold text-neutral-700 bg-neutral-100 border border-neutral-200 text-[10px]">
+                        {{ formatRole(cust.role) }}
+                      </span>
                     </td>
 
                     <td class="px-5 py-4 whitespace-nowrap">
@@ -257,11 +297,16 @@ type ActiveFilter = 'ALL' | 'ACTIVE' | 'INACTIVE';
       @if (selectedCustomerId() !== null) {
         <div
           class="fixed inset-0 z-50 overflow-hidden bg-neutral-900/30 backdrop-blur-2xs flex justify-end animate-in fade-in duration-200"
+          (click)="closeDrawer()"
           role="dialog"
           aria-modal="true"
           aria-labelledby="customer-drawer-title"
+          data-testid="customer-detail-drawer"
         >
-          <div class="w-full max-w-lg bg-white h-full shadow-2xl flex flex-col border-l border-neutral-200">
+          <div
+            class="w-full max-w-lg bg-white h-full shadow-2xl flex flex-col border-l border-neutral-200"
+            (click)="$event.stopPropagation()"
+          >
             <!-- Drawer Header -->
             <div class="p-6 border-b border-neutral-100 flex items-center justify-between">
               <div>
@@ -304,10 +349,16 @@ type ActiveFilter = 'ALL' | 'ACTIVE' | 'INACTIVE';
                 </div>
 
                 <!-- Verified Profile Metadata -->
-                <div class="grid grid-cols-2 gap-3 text-xs">
+                <div class="grid grid-cols-3 gap-3 text-xs">
                   <div class="p-3.5 bg-neutral-50/80 rounded-xl border border-neutral-200">
-                    <p class="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">Account Status</p>
-                    <p class="text-sm font-semibold text-neutral-900 mt-1">
+                    <p class="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">Role</p>
+                    <p class="text-sm font-semibold text-neutral-900 mt-1" data-testid="drawer-user-role">
+                      {{ formatRole(cust.role) }}
+                    </p>
+                  </div>
+                  <div class="p-3.5 bg-neutral-50/80 rounded-xl border border-neutral-200">
+                    <p class="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">Status</p>
+                    <p class="text-sm font-semibold text-neutral-900 mt-1" data-testid="drawer-user-status">
                       {{ cust.active ? 'Active' : 'Inactive' }}
                     </p>
                   </div>
@@ -316,6 +367,111 @@ type ActiveFilter = 'ALL' | 'ACTIVE' | 'INACTIVE';
                     <p class="text-sm font-semibold text-neutral-900 mt-1">
                       {{ cust.createdAt | date: 'mediumDate' }}
                     </p>
+                  </div>
+                </div>
+
+                <!-- Role & Account Status Administration -->
+                <div class="p-4 bg-neutral-50 border border-neutral-200 rounded-xl space-y-4 text-xs" data-testid="user-admin-controls">
+                  <div class="flex items-center justify-between gap-2">
+                    <h5 class="text-xs font-bold text-neutral-900 uppercase tracking-wider">
+                      Access Administration
+                    </h5>
+                    @if (isSelfAccount(cust.id)) {
+                      <span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-amber-50 text-amber-800 border border-amber-200" data-testid="self-account-badge">
+                        Your Account
+                      </span>
+                    }
+                  </div>
+
+                  @if (isSelfAccount(cust.id)) {
+                    <p class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5" data-testid="self-account-guard-note">
+                      Self-demotion and self-deactivation are disabled to prevent locking yourself out of the admin portal.
+                    </p>
+                  }
+
+                  <div>
+                    <label for="user-admin-reason" class="block text-[11px] font-medium text-neutral-700 mb-1">
+                      Audit Reason (optional, max 255 chars)
+                    </label>
+                    <input
+                      id="user-admin-reason"
+                      type="text"
+                      maxlength="255"
+                      [ngModel]="adminReasonInput()"
+                      (ngModelChange)="adminReasonInput.set($event)"
+                      placeholder="e.g. Promoted to store staff or suspended for policy breach"
+                      data-testid="user-admin-reason-input"
+                      class="w-full px-3 py-2 border border-neutral-300 rounded-lg text-xs bg-white text-neutral-900 focus:outline-none focus:ring-2 focus:ring-neutral-900"
+                    />
+                  </div>
+
+                  <div class="flex flex-col sm:flex-row sm:items-end gap-2">
+                    <div class="flex-1">
+                      <label for="user-role-select" class="block text-[11px] font-medium text-neutral-700 mb-1">
+                        Account Role
+                      </label>
+                      <select
+                        id="user-role-select"
+                        [ngModel]="selectedRoleDraft()"
+                        (ngModelChange)="selectedRoleDraft.set($event)"
+                        [disabled]="isSelfAccount(cust.id) || isAdminMutating()"
+                        data-testid="user-role-select"
+                        class="w-full px-3 py-2 border border-neutral-300 rounded-lg text-xs bg-white text-neutral-900 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus:outline-none focus:ring-2 focus:ring-neutral-900"
+                      >
+                        @for (roleOption of userRoleOptions; track roleOption) {
+                          <option
+                            [value]="roleOption"
+                            [disabled]="isSelfAccount(cust.id) && roleOption !== 'ROLE_ADMIN'"
+                          >
+                            {{ formatRole(roleOption) }} ({{ roleOption }})
+                          </option>
+                        }
+                      </select>
+                    </div>
+
+                    <button
+                      type="button"
+                      (click)="confirmUpdateRole(cust)"
+                      [disabled]="isSelfAccount(cust.id) || selectedRoleDraft() === cust.role || isAdminMutating()"
+                      data-testid="update-user-role-btn"
+                      class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-neutral-900 text-white hover:bg-neutral-800 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer transition-colors shrink-0"
+                    >
+                      {{ updateRoleMutation.isPending() ? 'Updating...' : 'Update Role' }}
+                    </button>
+                  </div>
+
+                  <div class="pt-3 border-t border-neutral-200 flex items-center justify-between gap-3">
+                    <div>
+                      <p class="font-semibold text-neutral-900">
+                        {{ cust.active ? 'Suspend Account Access' : 'Restore Account Access' }}
+                      </p>
+                      <p class="text-[11px] text-neutral-500">
+                        {{ cust.active ? 'Inactive users are immediately rejected by the backend.' : 'Re-enable sign-in and ordering for this user.' }}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      (click)="confirmToggleStatus(cust)"
+                      [disabled]="(isSelfAccount(cust.id) && cust.active) || isAdminMutating()"
+                      data-testid="toggle-user-status-btn"
+                      class="px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
+                      [class.bg-rose-50]="cust.active"
+                      [class.text-rose-700]="cust.active"
+                      [class.border-rose-200]="cust.active"
+                      [class.hover:bg-rose-100]="cust.active"
+                      [class.bg-emerald-50]="!cust.active"
+                      [class.text-emerald-800]="!cust.active"
+                      [class.border-emerald-200]="!cust.active"
+                      [class.hover:bg-emerald-100]="!cust.active"
+                    >
+                      @if (updateStatusMutation.isPending()) {
+                        Saving...
+                      } @else if (cust.active) {
+                        Deactivate Account
+                      } @else {
+                        Activate Account
+                      }
+                    </button>
                   </div>
                 </div>
 
@@ -398,21 +554,29 @@ type ActiveFilter = 'ALL' | 'ACTIVE' | 'INACTIVE';
 export class CustomersPage {
   private readonly customersApi = inject(CustomersApi);
   private readonly ordersApi = inject(OrdersApi);
+  private readonly auth = inject(AuthService, { optional: true });
+  private readonly confirmDialog = inject(ConfirmDialogService);
+  private readonly toast = inject(ToastService);
   private readonly qc = injectQueryClient();
   private readonly router = inject(Router);
 
   protected readonly Math = Math;
   protected readonly formatCurrency = formatOrderCurrency;
   protected readonly formatPaymentMethod = formatOrderPaymentMethod;
+  protected readonly formatRole = formatUserRole;
+  protected readonly userRoleOptions = ALL_USER_ROLES;
 
   readonly searchInput = signal<string>('');
   readonly debouncedSearch = toDebouncedSignal(this.searchInput, 300);
+  readonly roleFilter = signal<RoleFilter>('ROLE_CUSTOMER');
   readonly activeFilter = signal<ActiveFilter>('ALL');
   readonly pageIndex = signal<number>(0);
   readonly pageSize = 20;
 
   readonly selectedCustomerId = signal<string | null>(null);
   protected readonly selectedCustomerSummary = signal<AdminUser | null>(null);
+  protected readonly selectedRoleDraft = signal<UserRole>('ROLE_CUSTOMER');
+  protected readonly adminReasonInput = signal<string>('');
 
   protected readonly statusTabs: ReadonlyArray<{ key: ActiveFilter; label: string }> = [
     { key: 'ALL', label: 'All' },
@@ -427,6 +591,9 @@ export class CustomersPage {
         : this.activeFilter() === 'INACTIVE'
           ? false
           : undefined;
+    const selectedRole = this.roleFilter();
+    const roleParam: UserRole | undefined =
+      selectedRole === 'ALL' ? undefined : selectedRole;
     const searchTerm = this.debouncedSearch().trim();
     const page = this.pageIndex();
 
@@ -434,8 +601,9 @@ export class CustomersPage {
       queryKey: [
         'admin',
         'users',
+        'list',
         {
-          role: 'ROLE_CUSTOMER',
+          role: roleParam ?? 'ALL',
           searchTerm,
           active: activeParam,
           page,
@@ -445,7 +613,7 @@ export class CustomersPage {
       queryFn: ({ signal: abortSignal }) =>
         this.customersApi.list(
           {
-            role: 'ROLE_CUSTOMER',
+            role: roleParam,
             searchTerm: searchTerm || undefined,
             active: activeParam,
             page,
@@ -514,11 +682,137 @@ export class CustomersPage {
     return err instanceof Error && err.message ? err.message : 'Unable to fetch customers.';
   });
 
+  protected readonly updateRoleMutation = injectMutation(() => ({
+    mutationFn: ({ userId, request }: { userId: string; request: UpdateUserRoleRequest }) =>
+      this.customersApi.updateRole(userId, request),
+    onSuccess: (updated: AdminUser) => {
+      this.syncUserAfterAdminUpdate(updated);
+      this.toast.success(
+        `Updated role for ${this.displayName(updated)} to ${this.formatRole(updated.role)}.`,
+      );
+    },
+    onError: (err: unknown) => {
+      this.toast.error(normalizeApiError(err).message);
+    },
+  }));
+
+  protected readonly updateStatusMutation = injectMutation(() => ({
+    mutationFn: ({ userId, request }: { userId: string; request: UpdateUserStatusRequest }) =>
+      this.customersApi.updateStatus(userId, request),
+    onSuccess: (updated: AdminUser) => {
+      this.syncUserAfterAdminUpdate(updated);
+      this.toast.success(
+        updated.active
+          ? `Account activated for ${this.displayName(updated)}.`
+          : `Account deactivated for ${this.displayName(updated)}.`,
+      );
+    },
+    onError: (err: unknown) => {
+      this.toast.error(normalizeApiError(err).message);
+    },
+  }));
+
+  protected readonly isAdminMutating = computed<boolean>(
+    () => this.updateRoleMutation.isPending() || this.updateStatusMutation.isPending(),
+  );
+
   constructor() {
     effect(() => {
       this.debouncedSearch();
       this.pageIndex.set(0);
     });
+
+    effect(() => {
+      const cust = this.activeCustomer();
+      if (cust) {
+        this.selectedRoleDraft.set(cust.role);
+      }
+    });
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.selectedCustomerId() !== null) {
+      this.closeDrawer();
+    }
+  }
+
+  isSelfAccount(userId: string): boolean {
+    const currentId = typeof this.auth?.profile === 'function' ? this.auth.profile()?.id : null;
+    return Boolean(currentId && currentId === userId);
+  }
+
+  onRoleFilterChange(role: RoleFilter): void {
+    this.roleFilter.set(role);
+    this.pageIndex.set(0);
+  }
+
+  async confirmUpdateRole(cust: AdminUser): Promise<void> {
+    const targetRole = this.selectedRoleDraft();
+    if (this.isAdminMutating() || targetRole === cust.role) {
+      return;
+    }
+    if (this.isSelfAccount(cust.id) && targetRole !== 'ROLE_ADMIN') {
+      this.toast.warning('Administrators cannot demote their own account.');
+      return;
+    }
+
+    const confirmed = await this.confirmDialog.open({
+      title: 'Update User Role',
+      message: `Change role for ${this.displayName(cust)} from ${this.formatRole(cust.role)} to ${this.formatRole(targetRole)}?`,
+      confirmText: 'Update Role',
+      cancelText: 'Cancel',
+      danger: targetRole === 'ROLE_ADMIN',
+    });
+    if (!confirmed) return;
+
+    const reason = this.adminReasonInput().trim();
+    this.updateRoleMutation.mutate({
+      userId: cust.id,
+      request: {
+        role: targetRole,
+        ...(reason ? { reason } : {}),
+      },
+    });
+  }
+
+  async confirmToggleStatus(cust: AdminUser): Promise<void> {
+    if (this.isAdminMutating()) {
+      return;
+    }
+    const nextActive = !cust.active;
+    if (this.isSelfAccount(cust.id) && !nextActive) {
+      this.toast.warning('Administrators cannot deactivate their own account.');
+      return;
+    }
+
+    const confirmed = await this.confirmDialog.open({
+      title: nextActive ? 'Activate User Account' : 'Deactivate User Account',
+      message: nextActive
+        ? `Re-enable account access for ${this.displayName(cust)}?`
+        : `Deactivate account for ${this.displayName(cust)}? Active sessions will be blocked immediately.`,
+      confirmText: nextActive ? 'Activate Account' : 'Deactivate Account',
+      cancelText: 'Cancel',
+      danger: !nextActive,
+    });
+    if (!confirmed) return;
+
+    const reason = this.adminReasonInput().trim();
+    this.updateStatusMutation.mutate({
+      userId: cust.id,
+      request: {
+        active: nextActive,
+        ...(reason ? { reason } : {}),
+      },
+    });
+  }
+
+  private syncUserAfterAdminUpdate(updated: AdminUser): void {
+    this.qc.setQueryData(['admin', 'users', updated.id], updated);
+    this.selectedCustomerSummary.set(updated);
+    this.selectedRoleDraft.set(updated.role);
+    this.adminReasonInput.set('');
+    void this.qc.invalidateQueries({ queryKey: ['admin', 'users', 'list'] });
   }
 
   displayName(user: AdminUser): string {
@@ -552,6 +846,8 @@ export class CustomersPage {
   }
 
   selectCustomer(cust: AdminUser): void {
+    this.adminReasonInput.set('');
+    this.selectedRoleDraft.set(cust.role);
     this.selectedCustomerSummary.set(cust);
     this.selectedCustomerId.set(cust.id);
   }

@@ -1,11 +1,16 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { provideTanStackQuery, QueryClient } from '@tanstack/angular-query-experimental';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { CustomersApi } from '../../api/customers.api';
 import { OrdersApi } from '../../api/orders.api';
+import { AuthService } from '../../core/auth/auth.service';
 import { AdminUser } from '../../models/customer';
 import { OrderSummary } from '../../models/order';
+import { UserProfile } from '../../models/user';
+import { ConfirmDialogService } from '../../shared/confirm-dialog/confirm-dialog.service';
+import { ToastService } from '../../shared/toast/toast.service';
 import { CustomersPage } from './customers.page';
 
 describe('CustomersPage', () => {
@@ -16,10 +21,22 @@ describe('CustomersPage', () => {
   let mockCustomersApi: {
     list: ReturnType<typeof vi.fn>;
     getById: ReturnType<typeof vi.fn>;
+    updateRole: ReturnType<typeof vi.fn>;
+    updateStatus: ReturnType<typeof vi.fn>;
   };
   let mockOrdersApi: {
     list: ReturnType<typeof vi.fn>;
   };
+  let mockConfirmDialog: {
+    open: ReturnType<typeof vi.fn>;
+  };
+  let mockToast: {
+    success: ReturnType<typeof vi.fn>;
+    error: ReturnType<typeof vi.fn>;
+    info: ReturnType<typeof vi.fn>;
+    warning: ReturnType<typeof vi.fn>;
+  };
+  let currentAdminProfile = signal<UserProfile | null>(null);
 
   const mockUser: AdminUser = {
     id: 'user-uuid-001',
@@ -57,6 +74,15 @@ describe('CustomersPage', () => {
   }
 
   beforeEach(() => {
+    currentAdminProfile = signal<UserProfile | null>({
+      ...mockUser,
+      id: 'admin-self-uuid',
+      email: 'admin@ma-atelier.com',
+      fullName: 'Lead Admin',
+      role: 'ROLE_ADMIN',
+      active: true,
+    });
+
     mockCustomersApi = {
       list: vi.fn().mockResolvedValue({
         content: [mockUser],
@@ -66,6 +92,8 @@ describe('CustomersPage', () => {
         number: 0,
       }),
       getById: vi.fn().mockResolvedValue(mockUser),
+      updateRole: vi.fn().mockResolvedValue({ ...mockUser, role: 'ROLE_STAFF' }),
+      updateStatus: vi.fn().mockResolvedValue({ ...mockUser, active: false }),
     };
 
     mockOrdersApi = {
@@ -76,6 +104,17 @@ describe('CustomersPage', () => {
         size: 10,
         number: 0,
       }),
+    };
+
+    mockConfirmDialog = {
+      open: vi.fn().mockResolvedValue(true),
+    };
+
+    mockToast = {
+      success: vi.fn(),
+      error: vi.fn(),
+      info: vi.fn(),
+      warning: vi.fn(),
     };
 
     TestBed.configureTestingModule({
@@ -89,6 +128,9 @@ describe('CustomersPage', () => {
         ),
         { provide: CustomersApi, useValue: mockCustomersApi },
         { provide: OrdersApi, useValue: mockOrdersApi },
+        { provide: AuthService, useValue: { profile: currentAdminProfile.asReadonly() } },
+        { provide: ConfirmDialogService, useValue: mockConfirmDialog },
+        { provide: ToastService, useValue: mockToast },
       ],
     });
 
@@ -191,5 +233,83 @@ describe('CustomersPage', () => {
     component.onActiveFilterChange('INACTIVE');
     await flush();
     expect(el.querySelector('[data-testid="customers-empty"]')).toBeTruthy();
+  });
+
+  it('updates another user role and active status after confirmation with audit reason', async () => {
+    await flush();
+    component.selectCustomer(mockUser);
+    await flush();
+
+    const reasonInput = fixture.nativeElement.querySelector(
+      '[data-testid="user-admin-reason-input"]',
+    ) as HTMLInputElement;
+    reasonInput.value = 'Promoted to staff';
+    reasonInput.dispatchEvent(new Event('input'));
+
+    const roleSelect = fixture.nativeElement.querySelector(
+      '[data-testid="user-role-select"]',
+    ) as HTMLSelectElement;
+    roleSelect.value = 'ROLE_STAFF';
+    roleSelect.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    const updateRoleBtn = fixture.nativeElement.querySelector(
+      '[data-testid="update-user-role-btn"]',
+    ) as HTMLButtonElement;
+    updateRoleBtn.click();
+    await flush();
+
+    expect(mockConfirmDialog.open).toHaveBeenCalled();
+    expect(mockCustomersApi.updateRole).toHaveBeenCalledWith('user-uuid-001', {
+      role: 'ROLE_STAFF',
+      reason: 'Promoted to staff',
+    });
+    expect(mockToast.success).toHaveBeenCalled();
+
+    const toggleStatusBtn = fixture.nativeElement.querySelector(
+      '[data-testid="toggle-user-status-btn"]',
+    ) as HTMLButtonElement;
+    toggleStatusBtn.click();
+    await flush();
+
+    expect(mockCustomersApi.updateStatus).toHaveBeenCalledWith('user-uuid-001', {
+      active: false,
+    });
+  });
+
+  it('disables self-demotion and self-deactivation when viewing the signed-in admin account', async () => {
+    const selfAdmin: AdminUser = {
+      ...mockUser,
+      id: 'admin-self-uuid',
+      email: 'admin@ma-atelier.com',
+      fullName: 'Lead Admin',
+      role: 'ROLE_ADMIN',
+      active: true,
+    };
+    mockCustomersApi.getById.mockResolvedValue(selfAdmin);
+
+    await flush();
+    component.selectCustomer(selfAdmin);
+    await flush();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="self-account-guard-note"]')).not.toBeNull();
+    const roleSelect = el.querySelector('[data-testid="user-role-select"]') as HTMLSelectElement;
+    const updateRoleBtn = el.querySelector(
+      '[data-testid="update-user-role-btn"]',
+    ) as HTMLButtonElement;
+    const toggleStatusBtn = el.querySelector(
+      '[data-testid="toggle-user-status-btn"]',
+    ) as HTMLButtonElement;
+
+    expect(roleSelect.disabled).toBe(true);
+    expect(updateRoleBtn.disabled).toBe(true);
+    expect(toggleStatusBtn.disabled).toBe(true);
+
+    // Clicking overlay backdrop closes the drawer
+    const backdrop = el.querySelector('[data-testid="customer-detail-drawer"]') as HTMLElement;
+    backdrop.click();
+    fixture.detectChanges();
+    expect(component.selectedCustomerId()).toBeNull();
   });
 });

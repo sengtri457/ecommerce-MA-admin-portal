@@ -662,20 +662,55 @@ export class InventoryPage {
     const variant = row.variant;
     if (delta === 0) return;
     if (this.pendingVariantIds().has(variant.id)) return;
-    if (variant.stockQuantity + delta < 0) return;
+    const expectedStock = variant.stockQuantity + delta;
+    if (expectedStock < 0) return;
 
     this.setVariantPending(variant.id, true);
+    const previousInventory = this.qc.getQueriesData<InventoryPageBatch>({
+      queryKey: ['admin', 'inventory'],
+    });
+    const detailKey = ['admin', 'products', 'detail', row.productId] as const;
+    const previousDetail = this.qc.getQueryData<ProductDetail>(detailKey);
+
+    this.qc.setQueriesData<InventoryPageBatch>({ queryKey: ['admin', 'inventory'] }, (old) => {
+      if (!old) return old;
+      return {
+        ...old,
+        products: old.products.map((prod) =>
+          prod.id === row.productId
+            ? {
+                ...prod,
+                variants: (prod.variants ?? []).map((v) =>
+                  v.id === variant.id ? { ...v, stockQuantity: expectedStock } : v,
+                ),
+              }
+            : prod,
+        ),
+      };
+    });
+    if (previousDetail) {
+      this.qc.setQueryData<ProductDetail>(detailKey, {
+        ...previousDetail,
+        variants: (previousDetail.variants ?? []).map((v) =>
+          v.id === variant.id ? { ...v, stockQuantity: expectedStock } : v,
+        ),
+      });
+    }
+
     try {
       await this.catalogApi.adjustVariantStock(variant.id, delta);
-      await Promise.all([
-        this.qc.invalidateQueries({ queryKey: ['admin', 'products'] }),
-        this.qc.invalidateQueries({ queryKey: ['admin', 'inventory'] }),
-        this.qc.invalidateQueries({ queryKey: ['admin', 'analytics', 'summary'] }),
-      ]);
+      void this.qc.invalidateQueries({ queryKey: ['admin', 'products'] });
+      void this.qc.invalidateQueries({ queryKey: ['admin', 'inventory'] });
+      void this.qc.invalidateQueries({ queryKey: ['admin', 'analytics', 'summary'] });
       const signedDelta = delta > 0 ? `+${delta}` : `${delta}`;
-      const expectedStock = variant.stockQuantity + delta;
       this.toast.success(`SKU ${variant.sku} adjusted by ${signedDelta} (now ${expectedStock} units).`);
     } catch (err: unknown) {
+      for (const [key, data] of previousInventory) {
+        this.qc.setQueryData(key, data);
+      }
+      if (previousDetail) {
+        this.qc.setQueryData(detailKey, previousDetail);
+      }
       this.toast.error(normalizeApiError(err).message);
     } finally {
       this.setVariantPending(variant.id, false);

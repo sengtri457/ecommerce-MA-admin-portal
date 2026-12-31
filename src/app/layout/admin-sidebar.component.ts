@@ -1,18 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { AuthService } from '../core/auth/auth.service';
-
-interface NavBadge {
-  text: string;
-  variant: 'live' | 'alert' | 'count' | 'active';
-}
+import { FEATURE_FLAGS, FeatureFlags } from '../core/config/feature-flags';
 
 interface NavItem {
   label: string;
   path: string;
-  icon: 'dashboard' | 'fleet' | 'stock' | 'category' | 'inventory' | 'orders' | 'couriers' | 'clients' | 'discount' | 'reviews' | 'settings';
-  badge?: NavBadge;
-  dotIndicator?: boolean;
+  icon: 'dashboard' | 'fleet' | 'stock' | 'category' | 'inventory' | 'orders' | 'payments' | 'refunds' | 'couriers' | 'clients' | 'discount' | 'banners' | 'reviews' | 'settings';
+  featureFlag?: keyof FeatureFlags;
 }
 
 interface NavGroup {
@@ -93,7 +88,7 @@ interface NavGroup {
 
       <!-- Navigation List -->
       <nav class="flex-1 px-3 py-4 space-y-5 overflow-y-auto overflow-x-hidden">
-        @for (group of navGroups; track group.title) {
+        @for (group of visibleNavGroups(); track group.title) {
           <div>
             @if (!isCollapsed()) {
               <div class="px-3 pb-2 text-[10px] font-bold text-neutral-500 uppercase tracking-widest truncate">
@@ -146,6 +141,16 @@ interface NavGroup {
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                           </svg>
                         }
+                        @case ('payments') {
+                          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+                          </svg>
+                        }
+                        @case ('refunds') {
+                          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                          </svg>
+                        }
                         @case ('fleet') {
                           <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
@@ -166,6 +171,11 @@ interface NavGroup {
                             <path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
                           </svg>
                         }
+                        @case ('banners') {
+                          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                          </svg>
+                        }
                         @case ('reviews') {
                           <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
@@ -178,50 +188,12 @@ interface NavGroup {
                           </svg>
                         }
                       }
-
-                      @if (isCollapsed()) {
-                        @if (item.badge?.variant === 'alert') {
-                          <span class="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-[#0E0E12]"></span>
-                        } @else if (item.dotIndicator) {
-                          <span class="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-[#0E0E12]"></span>
-                        }
-                      }
                     </span>
 
                     @if (!isCollapsed()) {
                       <span class="truncate">{{ item.label }}</span>
                     }
                   </div>
-
-                  <!-- Badges when expanded -->
-                  @if (!isCollapsed()) {
-                    @if (item.badge) {
-                      @switch (item.badge.variant) {
-                        @case ('live') {
-                          <span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-white/20 text-white tracking-wide">
-                            {{ item.badge.text }}
-                          </span>
-                        }
-                        @case ('alert') {
-                          <span class="px-2 py-0.5 text-[10px] font-medium rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">
-                            {{ item.badge.text }}
-                          </span>
-                        }
-                        @case ('count') {
-                          <span class="px-2 py-0.5 text-[10px] font-medium rounded-full bg-neutral-800 text-neutral-400 border border-neutral-700/60">
-                            {{ item.badge.text }}
-                          </span>
-                        }
-                        @case ('active') {
-                          <span class="px-2 py-0.5 text-[10px] font-medium rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                            {{ item.badge.text }}
-                          </span>
-                        }
-                      }
-                    } @else if (item.dotIndicator) {
-                      <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]"></span>
-                    }
-                  }
                 </a>
               }
             </div>
@@ -264,6 +236,7 @@ interface NavGroup {
 })
 export class AdminSidebarComponent {
   private readonly auth = inject(AuthService, { optional: true });
+  private readonly flags = inject(FEATURE_FLAGS);
 
   readonly isOpen = input(false);
   readonly isCollapsed = input(false);
@@ -304,11 +277,11 @@ export class AdminSidebarComponent {
     return name.slice(0, 2).toUpperCase() || 'AD';
   });
 
-  protected readonly navGroups: NavGroup[] = [
+  private readonly navGroups: NavGroup[] = [
     {
       title: 'Overview',
       items: [
-        { label: 'Dashboard', path: '/dashboard', icon: 'dashboard', badge: { text: 'Live', variant: 'live' } },
+        { label: 'Dashboard', path: '/dashboard', icon: 'dashboard' },
       ],
     },
     {
@@ -316,22 +289,25 @@ export class AdminSidebarComponent {
       items: [
         { label: 'Products Matrix', path: '/products', icon: 'stock' },
         { label: 'Categories', path: '/categories', icon: 'category' },
-        { label: 'Inventory Stock', path: '/inventory', icon: 'inventory', badge: { text: 'Stock Alert', variant: 'alert' } },
+        { label: 'Inventory Stock', path: '/inventory', icon: 'inventory' },
       ],
     },
     {
       title: 'Fulfillment & Ops',
       items: [
-        { label: 'Orders Pipeline', path: '/orders', icon: 'orders', badge: { text: '24', variant: 'count' } },
-        { label: 'Dispatch Map', path: '/dispatch', icon: 'fleet', dotIndicator: true },
-        { label: 'Couriers Fleet', path: '/couriers', icon: 'couriers', badge: { text: '14 Active', variant: 'active' } },
+        { label: 'Orders Pipeline', path: '/orders', icon: 'orders' },
+        { label: 'Payments Ledger', path: '/payments', icon: 'payments' },
+        { label: 'Refunds Queue', path: '/refunds', icon: 'refunds' },
+        { label: 'Dispatch Map', path: '/dispatch', icon: 'fleet', featureFlag: 'dispatchMapEnabled' },
+        { label: 'Couriers Fleet', path: '/couriers', icon: 'couriers', featureFlag: 'couriersEnabled' },
       ],
     },
     {
       title: 'Growth & Loyalty',
       items: [
         { label: 'Customers', path: '/customers', icon: 'clients' },
-        { label: 'Promotions', path: '/promotions', icon: 'discount', badge: { text: 'Active', variant: 'active' } },
+        { label: 'Promotions', path: '/promotions', icon: 'discount' },
+        { label: 'Storefront Banners', path: '/banners', icon: 'banners' },
         { label: 'Product Reviews', path: '/reviews', icon: 'reviews' },
       ],
     },
@@ -342,4 +318,13 @@ export class AdminSidebarComponent {
       ],
     },
   ];
+
+  protected readonly visibleNavGroups = computed<NavGroup[]>(() =>
+    this.navGroups
+      .map((group) => ({
+        ...group,
+        items: group.items.filter((item) => !item.featureFlag || this.flags[item.featureFlag]),
+      }))
+      .filter((group) => group.items.length > 0),
+  );
 }

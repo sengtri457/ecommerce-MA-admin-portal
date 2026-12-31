@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  HostListener,
   computed,
   inject,
   signal,
@@ -334,10 +335,16 @@ export interface DisplayCategory {
 
       <!-- Department Add/Edit Modal -->
       @if (showDeptModal()) {
-        <div class="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+        <div
+          class="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-xs flex items-center justify-center p-4"
+          (click)="showDeptModal.set(false)"
+          role="dialog"
+          aria-modal="true"
+        >
           <form
             [formGroup]="departmentForm"
             (ngSubmit)="saveDepartment()"
+            (click)="$event.stopPropagation()"
             class="bg-white rounded-2xl shadow-xl border border-neutral-200 w-full max-w-md overflow-hidden p-6 space-y-4"
           >
             <div class="flex items-center justify-between pb-2 border-b border-neutral-100">
@@ -403,10 +410,16 @@ export interface DisplayCategory {
 
       <!-- Category Add/Edit Modal -->
       @if (showAddModal()) {
-        <div class="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+        <div
+          class="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-xs flex items-center justify-center p-4"
+          (click)="showAddModal.set(false)"
+          role="dialog"
+          aria-modal="true"
+        >
           <form
             [formGroup]="categoryForm"
             (ngSubmit)="saveCategory()"
+            (click)="$event.stopPropagation()"
             class="bg-white rounded-2xl shadow-xl border border-neutral-200 w-full max-w-md overflow-hidden p-6 space-y-4"
           >
             <div class="flex items-center justify-between pb-2 border-b border-neutral-100">
@@ -497,10 +510,16 @@ export interface DisplayCategory {
 
       <!-- Subcategory Add/Edit Modal -->
       @if (showAddSubModal()) {
-        <div class="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+        <div
+          class="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-xs flex items-center justify-center p-4"
+          (click)="showAddSubModal.set(false)"
+          role="dialog"
+          aria-modal="true"
+        >
           <form
             [formGroup]="subcategoryForm"
             (ngSubmit)="saveSubcategory()"
+            (click)="$event.stopPropagation()"
             class="bg-white rounded-2xl shadow-xl border border-neutral-200 w-full max-w-md overflow-hidden p-6 space-y-4"
           >
             <div class="flex items-center justify-between pb-2 border-b border-neutral-100">
@@ -597,6 +616,17 @@ export class CategoriesPage {
   readonly editingCatId = signal<string | null>(null);
 
   readonly showAddSubModal = signal<boolean>(false);
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.showAddSubModal()) {
+      this.showAddSubModal.set(false);
+    } else if (this.showAddModal()) {
+      this.showAddModal.set(false);
+    } else if (this.showDeptModal()) {
+      this.showDeptModal.set(false);
+    }
+  }
   readonly editingSubId = signal<string | null>(null);
 
   readonly departmentForm = new FormGroup({
@@ -722,16 +752,32 @@ export class CategoriesPage {
 
   protected readonly deleteDepartmentMutation = injectMutation(() => ({
     mutationFn: (id: string) => this.taxonomyApi.deleteDepartment(id),
+    onMutate: async (id: string) => {
+      await this.qc.cancelQueries({ queryKey: ['admin', 'taxonomy', 'tree'] });
+      const previousTree = this.qc.getQueryData<Department[]>(['admin', 'taxonomy', 'tree']);
+      if (previousTree) {
+        this.qc.setQueryData<Department[]>(
+          ['admin', 'taxonomy', 'tree'],
+          previousTree.filter((dept) => dept.id !== id),
+        );
+      }
+      return { previousTree };
+    },
     onSuccess: () => {
-      this.invalidateTaxonomy();
       if (this.selectedDepartmentFilter() !== 'ALL') {
         this.selectedDepartmentFilter.set('ALL');
       }
       this.toast.success('Department deleted.');
     },
-    onError: (err: unknown) => {
+    onError: (err: unknown, _id, context) => {
+      if (context?.previousTree) {
+        this.qc.setQueryData(['admin', 'taxonomy', 'tree'], context.previousTree);
+      }
       const apiErr = normalizeApiError(err);
       this.toast.error(apiErr.message);
+    },
+    onSettled: () => {
+      this.invalidateTaxonomy();
     },
   }));
 
@@ -756,13 +802,32 @@ export class CategoriesPage {
 
   protected readonly deleteCategoryMutation = injectMutation(() => ({
     mutationFn: (id: string) => this.taxonomyApi.deleteCategory(id),
+    onMutate: async (id: string) => {
+      await this.qc.cancelQueries({ queryKey: ['admin', 'taxonomy', 'tree'] });
+      const previousTree = this.qc.getQueryData<Department[]>(['admin', 'taxonomy', 'tree']);
+      if (previousTree) {
+        this.qc.setQueryData<Department[]>(
+          ['admin', 'taxonomy', 'tree'],
+          previousTree.map((dept) => ({
+            ...dept,
+            categories: dept.categories.filter((cat) => cat.id !== id),
+          })),
+        );
+      }
+      return { previousTree };
+    },
     onSuccess: () => {
-      this.invalidateTaxonomy();
       this.toast.success('Category deleted.');
     },
-    onError: (err: unknown) => {
+    onError: (err: unknown, _id, context) => {
+      if (context?.previousTree) {
+        this.qc.setQueryData(['admin', 'taxonomy', 'tree'], context.previousTree);
+      }
       const apiErr = normalizeApiError(err);
       this.toast.error(apiErr.message);
+    },
+    onSettled: () => {
+      this.invalidateTaxonomy();
     },
   }));
 
@@ -787,13 +852,35 @@ export class CategoriesPage {
 
   protected readonly deleteSubcategoryMutation = injectMutation(() => ({
     mutationFn: (id: string) => this.taxonomyApi.deleteSubcategory(id),
+    onMutate: async (id: string) => {
+      await this.qc.cancelQueries({ queryKey: ['admin', 'taxonomy', 'tree'] });
+      const previousTree = this.qc.getQueryData<Department[]>(['admin', 'taxonomy', 'tree']);
+      if (previousTree) {
+        this.qc.setQueryData<Department[]>(
+          ['admin', 'taxonomy', 'tree'],
+          previousTree.map((dept) => ({
+            ...dept,
+            categories: dept.categories.map((cat) => ({
+              ...cat,
+              subcategories: (cat.subcategories ?? []).filter((sub) => sub.id !== id),
+            })),
+          })),
+        );
+      }
+      return { previousTree };
+    },
     onSuccess: () => {
-      this.invalidateTaxonomy();
       this.toast.success('Subcategory deleted.');
     },
-    onError: (err: unknown) => {
+    onError: (err: unknown, _id, context) => {
+      if (context?.previousTree) {
+        this.qc.setQueryData(['admin', 'taxonomy', 'tree'], context.previousTree);
+      }
       const apiErr = normalizeApiError(err);
       this.toast.error(apiErr.message);
+    },
+    onSettled: () => {
+      this.invalidateTaxonomy();
     },
   }));
 

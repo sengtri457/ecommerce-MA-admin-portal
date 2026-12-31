@@ -6,12 +6,16 @@ import { AuthTokenProvider } from '../auth/auth-token.provider';
 import { MockDbService } from './mock-db.service';
 import {
   AdminPaymentDetail,
+  AdminPaymentSummary,
   Order,
   OrderDetail,
   OrderStatus,
   OrderSummary,
+  PaymentStatus,
+  PaymentStatusHistoryEntry,
 } from '../../models/order';
 import {
+  AdminDeletedProduct,
   Product,
   ProductDetail,
   ProductImage,
@@ -24,9 +28,25 @@ import {
 } from '../../models/product';
 import { Department, SubcategoryResponseDto } from '../../models/taxonomy';
 import { VehicleType } from '../../models/courier';
-import { AdminUser } from '../../models/customer';
+import {
+  AdminUser,
+  UpdateUserRoleRequest,
+  UpdateUserStatusRequest,
+  UserRole,
+} from '../../models/customer';
 import { AdminPromotion, PromotionRequest } from '../../models/promotion';
 import { AdminReview } from '../../models/review';
+import {
+  AdminRefund,
+  AdminRefundApproveRequest,
+  AdminRefundRejectRequest,
+  CompleteRefundRequest,
+} from '../../models/refund';
+import {
+  AdminBanner,
+  BannerReorderRequest,
+  BannerRequest,
+} from '../../models/banner';
 import {
   AdminStoreSettings,
   StoreProfile,
@@ -56,19 +76,133 @@ function shouldForwardToLiveBackendInDevTokenMode(
   if (path.startsWith('/admin/products')) {
     return true;
   }
-  if (path.startsWith('/admin/orders') || path.startsWith('/admin/payments')) {
+  if (
+    path.startsWith('/admin/orders') ||
+    path.startsWith('/admin/payments') ||
+    path.startsWith('/admin/refunds')
+  ) {
     return true;
   }
   if (
     path.startsWith('/admin/users') ||
     path.startsWith('/admin/promotions') ||
     path.startsWith('/admin/reviews') ||
-    path.startsWith('/admin/settings')
+    path.startsWith('/admin/settings') ||
+    path.startsWith('/admin/banners')
   ) {
     return true;
   }
   return false;
 }
+
+let mockAdminRefunds: AdminRefund[] = [
+  {
+    refundId: 'ref-1001',
+    orderId: 'ord-1002',
+    orderNumber: 'ORD-2026-1002',
+    paymentTransactionId: 'pay-ord-1002',
+    customerId: 'cust-1002',
+    status: 'REQUESTED',
+    orderStatus: 'PAID',
+    paymentStatus: 'PAID',
+    amount: 72.0,
+    currency: 'USD',
+    reason: 'Ordered wrong size; requesting cancellation before dispatch.',
+    customerRefundAccount: 'bopha.vorn@aba',
+    reviewedBy: null,
+    reviewedAt: null,
+    reviewNote: null,
+    payoutReference: null,
+    restockInventory: false,
+    restockedAt: null,
+    completedAt: null,
+    createdAt: '2026-11-08T08:15:00Z',
+    updatedAt: '2026-11-08T08:15:00Z',
+  },
+  {
+    refundId: 'ref-1002',
+    orderId: 'ord-1005',
+    orderNumber: 'ORD-2026-1005',
+    paymentTransactionId: 'pay-ord-1005',
+    customerId: 'cust-1005',
+    status: 'APPROVED',
+    orderStatus: 'DELIVERED',
+    paymentStatus: 'PAID',
+    amount: 120.0,
+    currency: 'USD',
+    reason: 'Seam defect reported within 7-day return window.',
+    customerRefundAccount: '012-889-112 (Bakong)',
+    reviewedBy: 'admin-mock-uuid',
+    reviewedAt: '2026-11-08T10:00:00Z',
+    reviewNote: 'Photo evidence verified; approved for bank transfer.',
+    payoutReference: null,
+    restockInventory: false,
+    restockedAt: null,
+    completedAt: null,
+    createdAt: '2026-11-07T16:40:00Z',
+    updatedAt: '2026-11-08T10:00:00Z',
+  },
+];
+
+let mockAdminBanners: AdminBanner[] = [
+  {
+    id: 'ban-1001',
+    title: 'Autumn Linen Capsule',
+    subtitle: 'Breathable tailored separates curated for Phnom Penh evenings.',
+    imageUrl: 'https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=1200&q=80',
+    linkType: 'COLLECTION',
+    linkTarget: 'autumn-linen',
+    displayOrder: 0,
+    isActive: true,
+    startsAt: null,
+    expiresAt: null,
+  },
+  {
+    id: 'ban-1002',
+    title: 'Weekend Studio Accessories',
+    subtitle: 'Complimentary delivery on leather goods over $75.',
+    imageUrl: 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1200&q=80',
+    linkType: 'CATEGORY',
+    linkTarget: 'accessories',
+    displayOrder: 1,
+    isActive: false,
+    startsAt: null,
+    expiresAt: null,
+  },
+];
+
+let mockDeletedProducts: AdminDeletedProduct[] = [
+  {
+    id: 901,
+    uuidId: '00000000-0000-0000-0000-000000000901',
+    title: 'Archived Silk Resort Shirt',
+    brand: 'MA Atelier',
+    basePrice: 64.0,
+    originalPrice: 80.0,
+    discountPercent: 20,
+    thumbnailUrl: null,
+    departmentName: 'Men',
+    categoryName: 'Tops',
+    subcategoryName: 'Shirts',
+    isActive: false,
+    deletedAt: '2026-11-05T11:30:00Z',
+  },
+];
+
+let mockDeletedVariants: ProductVariant[] = [
+  {
+    id: 'var-del-901',
+    sku: 'SILK-NVY-XL',
+    colorName: 'Midnight Navy',
+    colorHex: '#1B2A4A',
+    size: 'XL',
+    stockQuantity: 4,
+    priceOverride: null,
+    createdAt: '2026-10-12T08:00:00Z',
+  },
+];
+
+const mockUserOverrides = new Map<string, { role?: UserRole; active?: boolean }>();
 
 let mockAdminStoreSettings: AdminStoreSettings = {
   id: '00000000-0000-0000-0000-000000000010',
@@ -163,6 +297,84 @@ function toMockOrderDetail(order: Order, note?: string): OrderDetail {
     deliveredAt: order.status === 'DELIVERED' ? order.updatedAt : null,
     createdAt: order.createdAt,
     updatedAt: order.updatedAt,
+  };
+}
+
+function deriveMockPaymentStatus(order: Order, isCod: boolean): PaymentStatus {
+  if (order.status === 'REFUNDED') return 'REFUNDED';
+  if (order.status === 'CANCELLED') return 'EXPIRED';
+  if (order.status === 'PAYMENT_PENDING') return 'PENDING';
+  if (isCod && order.status !== 'DELIVERED') return 'PENDING';
+  return 'PAID';
+}
+
+function toMockPaymentSummary(order: Order): AdminPaymentSummary {
+  const summary = toMockOrderSummary(order);
+  const isCod = summary.paymentMethod === 'CASH_ON_DELIVERY';
+  const paymentStatus = deriveMockPaymentStatus(order, isCod);
+  const normalizedHex = order.id.replace(/[^a-zA-Z0-9]/g, '').toLowerCase().padEnd(32, '0').slice(0, 32);
+
+  return {
+    paymentId: `pay-${order.id}`,
+    orderId: order.id,
+    orderNumber: order.orderNumber,
+    orderStatus: order.status,
+    paymentStatus,
+    provider: summary.paymentMethod,
+    amount: order.totalAmount,
+    currency: 'USD',
+    md5: isCod ? null : normalizedHex,
+    providerTransactionId: paymentStatus === 'PAID' && !isCod ? `BK-${order.orderNumber}` : null,
+    expiresAt: !isCod ? new Date(Date.parse(order.createdAt) + 15 * 60_000).toISOString() : null,
+    verifiedAt: paymentStatus === 'PAID' ? order.updatedAt : null,
+    failedAt: paymentStatus === 'EXPIRED' || paymentStatus === 'FAILED' ? order.updatedAt : null,
+    createdAt: order.createdAt,
+  };
+}
+
+function toMockPaymentDetail(order: Order, source = 'INITIATE'): AdminPaymentDetail {
+  const base = toMockPaymentSummary(order);
+  const isCod = base.provider === 'CASH_ON_DELIVERY';
+
+  const history: PaymentStatusHistoryEntry[] = [
+    {
+      id: `phist-${order.id}-1`,
+      fromStatus: null,
+      toStatus: 'PENDING',
+      source: 'INITIATE',
+      note: isCod ? 'Cash on delivery payment recorded' : 'Generated dynamic Bakong KHQR payload',
+      changedAt: order.createdAt,
+    },
+  ];
+
+  if (base.paymentStatus !== 'PENDING') {
+    history.unshift({
+      id: `phist-${order.id}-2`,
+      fromStatus: 'PENDING',
+      toStatus: base.paymentStatus,
+      source: source === 'INITIATE' ? 'CUSTOMER_VERIFY' : source,
+      note:
+        base.paymentStatus === 'PAID'
+          ? 'Verified via Bakong check_transaction_by_md5'
+          : base.paymentStatus === 'EXPIRED'
+            ? 'KHQR payment expired'
+            : `Payment transitioned to ${base.paymentStatus}`,
+      changedAt: order.updatedAt,
+    });
+  }
+
+  return {
+    ...base,
+    exchangeRate: 4100,
+    merchantAccountId: isCod ? null : 'ma_atelier@aclb',
+    billNumber: order.orderNumber,
+    failureReason: base.paymentStatus === 'EXPIRED' ? 'KHQR payment expired' : null,
+    redactedProviderMetadata:
+      base.paymentStatus === 'PAID' && !isCod
+        ? JSON.stringify({ responseCode: 0, currency: base.currency, amount: base.amount })
+        : null,
+    updatedAt: order.updatedAt,
+    statusHistory: history,
   };
 }
 
@@ -395,26 +607,62 @@ export const mockInterceptor: HttpInterceptorFn = (req, next) => {
     }
   }
 
-  // 3. POST /admin/payments/:orderId/reconcile
+  // 3. GET /admin/payments -> BackendPaginationResponse<AdminPaymentSummary>
+  if (method === 'GET' && path === '/admin/payments') {
+    const status = req.params.get('status') || undefined;
+    const orderId = req.params.get('orderId') || undefined;
+    const orderNumber = req.params.get('orderNumber')?.trim().toLowerCase() || undefined;
+    const currency = req.params.get('currency')?.trim().toUpperCase() || undefined;
+    const createdFrom = req.params.get('createdFrom');
+    const createdTo = req.params.get('createdTo');
+    const page = req.params.get('page') ? parseInt(req.params.get('page')!, 10) : 0;
+    const size = req.params.get('size') ? parseInt(req.params.get('size')!, 10) : 20;
+
+    const allOrders = mockDb.getOrders({ page: 0, size: 500 }).content;
+    const allPayments = allOrders.map(toMockPaymentSummary).filter((p) => {
+      if (status && p.paymentStatus !== status) return false;
+      if (orderId && p.orderId !== orderId) return false;
+      if (orderNumber && !p.orderNumber.toLowerCase().includes(orderNumber)) return false;
+      if (currency && p.currency.toUpperCase() !== currency) return false;
+      const ts = Date.parse(p.createdAt);
+      if (createdFrom && Number.isFinite(ts) && ts < Date.parse(createdFrom)) return false;
+      if (createdTo && Number.isFinite(ts) && ts > Date.parse(createdTo)) return false;
+      return true;
+    });
+
+    const totalElements = allPayments.length;
+    const totalPages = Math.ceil(totalElements / size) || 0;
+    const slice = allPayments.slice(page * size, page * size + size);
+
+    return of(
+      new HttpResponse({
+        status: 200,
+        body: {
+          statusCode: 200,
+          message: 'Payments retrieved successfully',
+          timestamp: new Date().toISOString(),
+          page: page + 1,
+          size,
+          totalElements,
+          totalPages,
+          first: page === 0,
+          last: page + 1 >= totalPages,
+          empty: slice.length === 0,
+          hasNext: page + 1 < totalPages,
+          hasPrevious: page > 0,
+          payload: slice,
+        },
+      }),
+    ).pipe(delay(150));
+  }
+
+  // 3b. POST /admin/payments/:orderId/reconcile
   const reconcileMatch = path.match(/^\/admin\/payments\/([^/]+)\/reconcile$/);
   if (method === 'POST' && reconcileMatch) {
     const orderId = reconcileMatch[1];
     try {
       const updated = mockDb.transitionOrder(orderId, 'PAID');
-      const payment: AdminPaymentDetail = {
-        paymentId: `pay-${orderId}`,
-        orderId: updated.id,
-        orderNumber: updated.orderNumber,
-        orderStatus: updated.status,
-        paymentStatus: 'PAID',
-        provider: 'BAKONG_KHQR',
-        amount: updated.totalAmount,
-        currency: 'USD',
-        exchangeRate: 4100,
-        verifiedAt: new Date().toISOString(),
-        createdAt: updated.createdAt,
-        updatedAt: updated.updatedAt,
-      };
+      const payment = toMockPaymentDetail(updated, 'ADMIN_RECONCILE');
       return of(
         new HttpResponse({
           status: 200,
@@ -441,6 +689,215 @@ export const mockInterceptor: HttpInterceptorFn = (req, next) => {
         }),
       ).pipe(delay(150));
     }
+  }
+
+  // 3c. GET /admin/payments/:orderId -> BackendSuccessResponse<AdminPaymentDetail>
+  const paymentByOrderIdMatch = path.match(/^\/admin\/payments\/([^/]+)$/);
+  if (method === 'GET' && paymentByOrderIdMatch) {
+    const orderId = paymentByOrderIdMatch[1];
+    const order = mockDb.getOrderById(orderId);
+    if (!order) {
+      return of(
+        new HttpResponse({
+          status: 404,
+          body: {
+            statusCode: 404,
+            error: 'NOT_FOUND',
+            message: 'Payment not found for order.',
+            timestamp: new Date().toISOString(),
+            path,
+          },
+        }),
+      ).pipe(delay(150));
+    }
+    return of(
+      new HttpResponse({
+        status: 200,
+        body: {
+          statusCode: 200,
+          message: 'Payment details retrieved successfully',
+          timestamp: new Date().toISOString(),
+          payload: toMockPaymentDetail(order),
+        },
+      }),
+    ).pipe(delay(150));
+  }
+
+  // 3d. GET /admin/refunds -> BackendPaginationResponse<AdminRefund>
+  if (method === 'GET' && path === '/admin/refunds') {
+    const status = req.params.get('status') || undefined;
+    const orderId = req.params.get('orderId') || undefined;
+    const customerId = req.params.get('customerId') || undefined;
+    const orderNumber = req.params.get('orderNumber')?.trim().toLowerCase() || undefined;
+    const page = req.params.get('page') ? parseInt(req.params.get('page')!, 10) : 0;
+    const size = req.params.get('size') ? parseInt(req.params.get('size')!, 10) : 20;
+
+    const filtered = mockAdminRefunds.filter((r) => {
+      if (status && r.status !== status) return false;
+      if (orderId && r.orderId !== orderId) return false;
+      if (customerId && r.customerId !== customerId) return false;
+      if (orderNumber && !r.orderNumber.toLowerCase().includes(orderNumber)) return false;
+      return true;
+    });
+
+    const totalElements = filtered.length;
+    const totalPages = Math.ceil(totalElements / size) || 0;
+    const slice = filtered.slice(page * size, page * size + size);
+
+    return of(
+      new HttpResponse({
+        status: 200,
+        body: {
+          statusCode: 200,
+          message: 'Refund requests retrieved successfully',
+          timestamp: new Date().toISOString(),
+          page: page + 1,
+          size,
+          totalElements,
+          totalPages,
+          first: page === 0,
+          last: page + 1 >= totalPages,
+          empty: slice.length === 0,
+          hasNext: page + 1 < totalPages,
+          hasPrevious: page > 0,
+          payload: slice,
+        },
+      }),
+    ).pipe(delay(150));
+  }
+
+  // 3e. POST /admin/refunds/:refundId/{approve,reject,complete}
+  const refundActionMatch = path.match(/^\/admin\/refunds\/([^/]+)\/(approve|reject|complete)$/);
+  if (method === 'POST' && refundActionMatch) {
+    const refundId = refundActionMatch[1];
+    const action = refundActionMatch[2];
+    const idx = mockAdminRefunds.findIndex((r) => r.refundId === refundId);
+    if (idx === -1) {
+      return of(
+        new HttpResponse({
+          status: 404,
+          body: {
+            statusCode: 404,
+            error: 'NOT_FOUND',
+            message: 'Refund request not found.',
+            timestamp: new Date().toISOString(),
+            path,
+          },
+        }),
+      ).pipe(delay(120));
+    }
+
+    const current = mockAdminRefunds[idx];
+    const now = new Date().toISOString();
+
+    if (action === 'approve') {
+      const body = (req.body as AdminRefundApproveRequest | null) ?? {};
+      const updated: AdminRefund = {
+        ...current,
+        status: 'APPROVED',
+        reviewedBy: 'admin-mock-uuid',
+        reviewedAt: now,
+        reviewNote: body.note?.trim() || current.reviewNote || null,
+        updatedAt: now,
+      };
+      mockAdminRefunds[idx] = updated;
+      return of(
+        new HttpResponse({
+          status: 200,
+          body: {
+            statusCode: 200,
+            message: 'Refund request approved',
+            timestamp: now,
+            payload: updated,
+          },
+        }),
+      ).pipe(delay(120));
+    }
+
+    if (action === 'reject') {
+      const body = (req.body as AdminRefundRejectRequest | null) ?? { note: '' };
+      const updated: AdminRefund = {
+        ...current,
+        status: 'REJECTED',
+        reviewedBy: 'admin-mock-uuid',
+        reviewedAt: now,
+        reviewNote: body.note?.trim() || 'Rejected by admin',
+        updatedAt: now,
+      };
+      mockAdminRefunds[idx] = updated;
+      return of(
+        new HttpResponse({
+          status: 200,
+          body: {
+            statusCode: 200,
+            message: 'Refund request rejected',
+            timestamp: now,
+            payload: updated,
+          },
+        }),
+      ).pipe(delay(120));
+    }
+
+    const body = (req.body as CompleteRefundRequest | null) ?? { payoutReference: '' };
+    const shouldRestock = Boolean(body.restockInventory);
+    const updated: AdminRefund = {
+      ...current,
+      status: 'COMPLETED',
+      orderStatus: 'REFUNDED',
+      paymentStatus: 'REFUNDED',
+      payoutReference: body.payoutReference.trim(),
+      restockInventory: shouldRestock,
+      restockedAt: shouldRestock ? now : null,
+      completedAt: now,
+      reviewedBy: 'admin-mock-uuid',
+      reviewedAt: now,
+      reviewNote: body.note?.trim() || current.reviewNote || null,
+      updatedAt: now,
+    };
+    mockAdminRefunds[idx] = updated;
+    return of(
+      new HttpResponse({
+        status: 200,
+        body: {
+          statusCode: 200,
+          message: 'Refund completed',
+          timestamp: now,
+          payload: updated,
+        },
+      }),
+    ).pipe(delay(120));
+  }
+
+  // 3f. GET /admin/refunds/:refundId -> BackendSuccessResponse<AdminRefund>
+  const refundByIdMatch = path.match(/^\/admin\/refunds\/([^/]+)$/);
+  if (method === 'GET' && refundByIdMatch) {
+    const refundId = refundByIdMatch[1];
+    const found = mockAdminRefunds.find((r) => r.refundId === refundId);
+    if (!found) {
+      return of(
+        new HttpResponse({
+          status: 404,
+          body: {
+            statusCode: 404,
+            error: 'NOT_FOUND',
+            message: 'Refund request not found.',
+            timestamp: new Date().toISOString(),
+            path,
+          },
+        }),
+      ).pipe(delay(120));
+    }
+    return of(
+      new HttpResponse({
+        status: 200,
+        body: {
+          statusCode: 200,
+          message: 'Refund request retrieved successfully',
+          timestamp: new Date().toISOString(),
+          payload: found,
+        },
+      }),
+    ).pipe(delay(120));
   }
 
   // 4. GET /admin/orders/:id -> BackendSuccessResponse<OrderDetail>
@@ -488,6 +945,138 @@ export const mockInterceptor: HttpInterceptorFn = (req, next) => {
     } catch (e: any) {
       return of(new HttpResponse({ status: 404, body: { message: e.message } })).pipe(delay(150));
     }
+  }
+
+  // 6a. Phase 9D Soft-Delete Trash & Restore (must precede generic /variants/:id and /products/:id)
+  if (method === 'GET' && path === '/admin/products/deleted') {
+    const search = req.params.get('searchTerm')?.trim().toLowerCase() || '';
+    const page = req.params.get('page') ? parseInt(req.params.get('page')!, 10) : 0;
+    const size = req.params.get('size') ? parseInt(req.params.get('size')!, 10) : 20;
+    const filtered = mockDeletedProducts.filter(
+      (p) =>
+        !search ||
+        p.title.toLowerCase().includes(search) ||
+        p.brand.toLowerCase().includes(search),
+    );
+    const totalElements = filtered.length;
+    const totalPages = Math.ceil(totalElements / size) || 0;
+    const slice = filtered.slice(page * size, page * size + size);
+    return of(
+      new HttpResponse({
+        status: 200,
+        body: {
+          statusCode: 200,
+          message: 'Deleted products retrieved successfully',
+          timestamp: new Date().toISOString(),
+          page: page + 1,
+          size,
+          totalElements,
+          totalPages,
+          first: page === 0,
+          last: page + 1 >= totalPages,
+          empty: slice.length === 0,
+          hasNext: page + 1 < totalPages,
+          hasPrevious: page > 0,
+          payload: slice,
+        },
+      }),
+    ).pipe(delay(120));
+  }
+
+  if (method === 'DELETE' && path === '/admin/products/deleted') {
+    const deletedCount = mockDeletedProducts.length;
+    mockDeletedProducts = [];
+    return of(
+      new HttpResponse({
+        status: 200,
+        body: {
+          statusCode: 200,
+          message: 'Deleted products cleared successfully',
+          timestamp: new Date().toISOString(),
+          payload: { deletedCount },
+        },
+      }),
+    ).pipe(delay(120));
+  }
+
+  const productRestoreMatch = path.match(/^\/admin\/products\/([^/]+)\/restore$/);
+  if (method === 'PATCH' && productRestoreMatch) {
+    const idNum = Number(productRestoreMatch[1]);
+    mockDeletedProducts = mockDeletedProducts.filter((p) => p.id !== idNum);
+    return of(new HttpResponse({ status: 204, body: null })).pipe(delay(120));
+  }
+
+  const productPermanentMatch = path.match(/^\/admin\/products\/([^/]+)\/permanent$/);
+  if (method === 'DELETE' && productPermanentMatch) {
+    const idNum = Number(productPermanentMatch[1]);
+    mockDeletedProducts = mockDeletedProducts.filter((p) => p.id !== idNum);
+    return of(new HttpResponse({ status: 204, body: null })).pipe(delay(120));
+  }
+
+  if (method === 'GET' && path === '/admin/products/variants/deleted') {
+    const search = req.params.get('searchTerm')?.trim().toLowerCase() || '';
+    const page = req.params.get('page') ? parseInt(req.params.get('page')!, 10) : 0;
+    const size = req.params.get('size') ? parseInt(req.params.get('size')!, 10) : 20;
+    const filtered = mockDeletedVariants.filter(
+      (v) =>
+        !search ||
+        v.sku.toLowerCase().includes(search) ||
+        v.colorName.toLowerCase().includes(search) ||
+        v.size.toLowerCase().includes(search),
+    );
+    const totalElements = filtered.length;
+    const totalPages = Math.ceil(totalElements / size) || 0;
+    const slice = filtered.slice(page * size, page * size + size);
+    return of(
+      new HttpResponse({
+        status: 200,
+        body: {
+          statusCode: 200,
+          message: 'Deleted product variants retrieved successfully',
+          timestamp: new Date().toISOString(),
+          page: page + 1,
+          size,
+          totalElements,
+          totalPages,
+          first: page === 0,
+          last: page + 1 >= totalPages,
+          empty: slice.length === 0,
+          hasNext: page + 1 < totalPages,
+          hasPrevious: page > 0,
+          payload: slice,
+        },
+      }),
+    ).pipe(delay(120));
+  }
+
+  if (method === 'DELETE' && path === '/admin/products/variants/deleted') {
+    const deletedCount = mockDeletedVariants.length;
+    mockDeletedVariants = [];
+    return of(
+      new HttpResponse({
+        status: 200,
+        body: {
+          statusCode: 200,
+          message: 'Deleted product variants cleared successfully',
+          timestamp: new Date().toISOString(),
+          payload: { deletedCount },
+        },
+      }),
+    ).pipe(delay(120));
+  }
+
+  const variantRestoreMatch = path.match(/^\/admin\/products\/variants\/([^/]+)\/restore$/);
+  if (method === 'PATCH' && variantRestoreMatch) {
+    const variantId = variantRestoreMatch[1];
+    mockDeletedVariants = mockDeletedVariants.filter((v) => v.id !== variantId);
+    return of(new HttpResponse({ status: 204, body: null })).pipe(delay(120));
+  }
+
+  const variantPermanentMatch = path.match(/^\/admin\/products\/variants\/([^/]+)\/permanent$/);
+  if (method === 'DELETE' && variantPermanentMatch) {
+    const variantId = variantPermanentMatch[1];
+    mockDeletedVariants = mockDeletedVariants.filter((v) => v.id !== variantId);
+    return of(new HttpResponse({ status: 204, body: null })).pipe(delay(120));
   }
 
   // 6b. Phase 5 PATCH /admin/products/variants/:variantId/stock (delta adjustment -> 204)
@@ -923,6 +1512,16 @@ export const mockInterceptor: HttpInterceptorFn = (req, next) => {
 
   // 11c. GET /admin/dashboard/top-products
   if (method === 'GET' && path === '/admin/dashboard/top-products') {
+    const limit = req.params.get('limit') ? parseInt(req.params.get('limit')!, 10) : 10;
+    const products = mockDb.getProducts({ page: 0, size: Math.max(1, limit) }).content;
+    const topProducts = products.slice(0, limit).map((p, idx) => ({
+      productId: getNumericMockProductId(p, idx),
+      title: p.title,
+      brand: p.brand ?? 'MA Atelier',
+      unitsSold: Math.max(3, 28 - idx * 4),
+      grossRevenue: Number((p.basePrice * Math.max(3, 28 - idx * 4)).toFixed(2)),
+      orderCount: Math.max(2, 18 - idx * 3),
+    }));
     return of(
       new HttpResponse({
         status: 200,
@@ -930,7 +1529,7 @@ export const mockInterceptor: HttpInterceptorFn = (req, next) => {
           statusCode: 200,
           message: 'Top-selling products retrieved successfully',
           timestamp: new Date().toISOString(),
-          payload: [],
+          payload: topProducts,
         },
       }),
     ).pipe(delay(150));
@@ -1346,26 +1945,111 @@ export const mockInterceptor: HttpInterceptorFn = (req, next) => {
     }
   }
 
+  const userRoleMatch = path.match(/^\/admin\/users\/([^/]+)\/role$/);
+  if (method === 'PATCH' && userRoleMatch) {
+    const userId = userRoleMatch[1];
+    const body = req.body as UpdateUserRoleRequest;
+    const prev = mockUserOverrides.get(userId) ?? {};
+    mockUserOverrides.set(userId, { ...prev, role: body.role });
+    const found = mockDb.getCustomers({ page: 0, size: 500 }).content.find((c) => c.id === userId);
+    const updated: AdminUser = {
+      id: userId,
+      email: found?.email ?? `${userId}@example.com`,
+      fullName: found?.name ?? 'User Account',
+      phoneNumber: found?.phone ?? null,
+      avatarUrl: found?.avatarUrl ?? null,
+      tier: 'SILVER',
+      role: body.role,
+      active: prev.active ?? true,
+      ordersCount: null,
+      wishlistCount: null,
+      addressesCount: null,
+      createdAt: found?.createdAt ?? new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    return of(
+      new HttpResponse({
+        status: 200,
+        body: {
+          statusCode: 200,
+          message: 'User role updated successfully',
+          timestamp: new Date().toISOString(),
+          payload: updated,
+        },
+      }),
+    ).pipe(delay(120));
+  }
+
+  const userStatusMatch = path.match(/^\/admin\/users\/([^/]+)\/status$/);
+  if (method === 'PATCH' && userStatusMatch) {
+    const userId = userStatusMatch[1];
+    const body = req.body as UpdateUserStatusRequest;
+    const prev = mockUserOverrides.get(userId) ?? {};
+    mockUserOverrides.set(userId, { ...prev, active: body.active });
+    const found = mockDb.getCustomers({ page: 0, size: 500 }).content.find((c) => c.id === userId);
+    const updated: AdminUser = {
+      id: userId,
+      email: found?.email ?? `${userId}@example.com`,
+      fullName: found?.name ?? 'User Account',
+      phoneNumber: found?.phone ?? null,
+      avatarUrl: found?.avatarUrl ?? null,
+      tier: 'SILVER',
+      role: prev.role ?? 'ROLE_CUSTOMER',
+      active: body.active,
+      ordersCount: null,
+      wishlistCount: null,
+      addressesCount: null,
+      createdAt: found?.createdAt ?? new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    return of(
+      new HttpResponse({
+        status: 200,
+        body: {
+          statusCode: 200,
+          message: 'User status updated successfully',
+          timestamp: new Date().toISOString(),
+          payload: updated,
+        },
+      }),
+    ).pipe(delay(120));
+  }
+
   if (method === 'GET' && path === '/admin/users') {
     const page = req.params.get('page') ? parseInt(req.params.get('page')!, 10) : 0;
     const size = req.params.get('size') ? parseInt(req.params.get('size')!, 10) : 20;
     const searchTerm = req.params.get('searchTerm') || undefined;
-    const res = mockDb.getCustomers({ page, size, search: searchTerm });
-    const users: AdminUser[] = res.content.map((c) => ({
-      id: c.id,
-      email: c.email,
-      fullName: c.name,
-      phoneNumber: c.phone,
-      avatarUrl: c.avatarUrl ?? null,
-      tier: 'SILVER',
-      role: 'ROLE_CUSTOMER',
-      active: true,
-      ordersCount: null,
-      wishlistCount: null,
-      addressesCount: null,
-      createdAt: c.createdAt,
-      updatedAt: c.createdAt,
-    }));
+    const roleFilter = req.params.get('role') || undefined;
+    const activeFilter = req.params.get('active');
+    const res = mockDb.getCustomers({ page: 0, size: 500, search: searchTerm });
+    const users: AdminUser[] = res.content
+      .map((c) => {
+        const ov = mockUserOverrides.get(c.id);
+        return {
+          id: c.id,
+          email: c.email,
+          fullName: c.name,
+          phoneNumber: c.phone,
+          avatarUrl: c.avatarUrl ?? null,
+          tier: 'SILVER',
+          role: ov?.role ?? ('ROLE_CUSTOMER' as UserRole),
+          active: ov?.active ?? true,
+          ordersCount: null,
+          wishlistCount: null,
+          addressesCount: null,
+          createdAt: c.createdAt,
+          updatedAt: c.createdAt,
+        };
+      })
+      .filter((u) => {
+        if (roleFilter && u.role !== roleFilter) return false;
+        if (activeFilter === 'true' && !u.active) return false;
+        if (activeFilter === 'false' && u.active) return false;
+        return true;
+      });
+    const totalElements = users.length;
+    const totalPages = Math.ceil(totalElements / size) || 0;
+    const slice = users.slice(page * size, page * size + size);
     return of(
       new HttpResponse({
         status: 200,
@@ -1375,14 +2059,14 @@ export const mockInterceptor: HttpInterceptorFn = (req, next) => {
           timestamp: new Date().toISOString(),
           page: page + 1,
           size,
-          totalElements: res.totalElements,
-          totalPages: res.totalPages,
+          totalElements,
+          totalPages,
           first: page === 0,
-          last: page + 1 >= res.totalPages,
-          empty: users.length === 0,
-          hasNext: page + 1 < res.totalPages,
+          last: page + 1 >= totalPages,
+          empty: slice.length === 0,
+          hasNext: page + 1 < totalPages,
           hasPrevious: page > 0,
-          payload: users,
+          payload: slice,
         },
       }),
     ).pipe(delay(150));
@@ -1443,6 +2127,138 @@ export const mockInterceptor: HttpInterceptorFn = (req, next) => {
         },
       }),
     ).pipe(delay(120));
+  }
+
+  // --- STOREFRONT BANNERS CMS (Phase 9C Verified Contracts) ---
+  if (method === 'GET' && path === '/admin/banners') {
+    const ordered = [...mockAdminBanners].sort(
+      (a, b) => a.displayOrder - b.displayOrder || a.id.localeCompare(b.id),
+    );
+    return of(
+      new HttpResponse({
+        status: 200,
+        body: {
+          statusCode: 200,
+          message: 'Banners retrieved successfully',
+          timestamp: new Date().toISOString(),
+          payload: ordered,
+        },
+      }),
+    ).pipe(delay(120));
+  }
+
+  if (method === 'POST' && path === '/admin/banners') {
+    const body = req.body as BannerRequest;
+    const created: AdminBanner = {
+      id: `ban-${Date.now()}`,
+      title: body.title.trim(),
+      subtitle: body.subtitle?.trim() || null,
+      imageUrl: body.imageUrl.trim(),
+      linkType: body.linkType?.trim() || null,
+      linkTarget: body.linkTarget?.trim() || null,
+      displayOrder: body.displayOrder ?? mockAdminBanners.length,
+      isActive: body.isActive ?? true,
+      startsAt: body.startsAt ?? null,
+      expiresAt: body.expiresAt ?? null,
+    };
+    mockAdminBanners = [...mockAdminBanners, created];
+    return of(
+      new HttpResponse({
+        status: 201,
+        body: {
+          statusCode: 201,
+          message: 'Banner created successfully',
+          timestamp: new Date().toISOString(),
+          payload: created,
+        },
+      }),
+    ).pipe(delay(120));
+  }
+
+  if (method === 'PATCH' && path === '/admin/banners/reorder') {
+    const body = req.body as BannerReorderRequest;
+    const indexById = new Map(body.orderedIds.map((id, i) => [id, i]));
+    mockAdminBanners = mockAdminBanners.map((b) =>
+      indexById.has(b.id) ? { ...b, displayOrder: indexById.get(b.id)! } : b,
+    );
+    return of(new HttpResponse({ status: 204, body: null })).pipe(delay(120));
+  }
+
+  const bannerStatusMatch = path.match(/^\/admin\/banners\/([^/]+)\/status$/);
+  if (method === 'PATCH' && bannerStatusMatch) {
+    const bannerId = bannerStatusMatch[1];
+    const isActive = req.params.get('isActive') === 'true';
+    mockAdminBanners = mockAdminBanners.map((b) =>
+      b.id === bannerId ? { ...b, isActive } : b,
+    );
+    return of(new HttpResponse({ status: 204, body: null })).pipe(delay(120));
+  }
+
+  const bannerByIdMatch = path.match(/^\/admin\/banners\/([^/]+)$/);
+  if (bannerByIdMatch) {
+    const bannerId = bannerByIdMatch[1];
+    const existing = mockAdminBanners.find((b) => b.id === bannerId);
+
+    if (method === 'GET') {
+      if (!existing) {
+        return of(
+          new HttpResponse({
+            status: 404,
+            body: {
+              statusCode: 404,
+              error: 'NOT_FOUND',
+              message: 'Banner not found.',
+              timestamp: new Date().toISOString(),
+              path,
+            },
+          }),
+        ).pipe(delay(120));
+      }
+      return of(
+        new HttpResponse({
+          status: 200,
+          body: {
+            statusCode: 200,
+            message: 'Banner retrieved successfully',
+            timestamp: new Date().toISOString(),
+            payload: existing,
+          },
+        }),
+      ).pipe(delay(120));
+    }
+
+    if (method === 'PUT' && existing) {
+      const body = req.body as BannerRequest;
+      const updated: AdminBanner = {
+        ...existing,
+        title: body.title.trim(),
+        subtitle: body.subtitle?.trim() || null,
+        imageUrl: body.imageUrl.trim(),
+        linkType: body.linkType?.trim() || null,
+        linkTarget: body.linkTarget?.trim() || null,
+        displayOrder: body.displayOrder ?? existing.displayOrder,
+        isActive: body.isActive ?? existing.isActive,
+        startsAt: body.startsAt ?? null,
+        expiresAt: body.expiresAt ?? null,
+      };
+      mockAdminBanners = mockAdminBanners.map((b) => (b.id === bannerId ? updated : b));
+      return of(
+        new HttpResponse({
+          status: 200,
+          body: {
+            statusCode: 200,
+            message: 'Banner updated successfully',
+            timestamp: new Date().toISOString(),
+            payload: updated,
+          },
+        }),
+      ).pipe(delay(120));
+    }
+
+    if (method === 'DELETE' && existing) {
+      mockAdminBanners = mockAdminBanners.filter((b) => b.id !== bannerId);
+      return of(new HttpResponse({ status: 204, body: null })).pipe(delay(120));
+    }
   }
 
   // Default passthrough if endpoint not handled in mock

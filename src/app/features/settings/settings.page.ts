@@ -20,6 +20,7 @@ import {
   injectQueryClient,
 } from '@tanstack/angular-query-experimental';
 import { SettingsApi } from '../../api/settings.api';
+import { FEATURE_FLAGS } from '../../core/config/feature-flags';
 import { applyFieldErrorsToForm, normalizeApiError } from '../../core/http/api-adapter';
 import {
   StoreCurrency,
@@ -92,32 +93,34 @@ function paymentMethodsValidator(group: AbstractControl): ValidationErrors | nul
           >
             Payment Methods
           </button>
-          <button
-            type="button"
-            (click)="activeTab.set('keys')"
-            [class.border-[#944434]]="activeTab() === 'keys'"
-            [class.text-[#944434]]="activeTab() === 'keys'"
-            [class.border-transparent]="activeTab() !== 'keys'"
-            [class.text-neutral-500]="activeTab() !== 'keys'"
-            class="py-3 px-1 border-b-2 font-medium text-xs cursor-pointer hover:text-neutral-700 transition-colors inline-flex items-center gap-1.5"
-            data-testid="tab-keys"
-          >
-            <span>API Keys</span>
-            <span class="px-1.5 py-0.5 text-[10px] rounded bg-neutral-100 text-neutral-500">Deferred</span>
-          </button>
-          <button
-            type="button"
-            (click)="activeTab.set('webhooks')"
-            [class.border-[#944434]]="activeTab() === 'webhooks'"
-            [class.text-[#944434]]="activeTab() === 'webhooks'"
-            [class.border-transparent]="activeTab() !== 'webhooks'"
-            [class.text-neutral-500]="activeTab() !== 'webhooks'"
-            class="py-3 px-1 border-b-2 font-medium text-xs cursor-pointer hover:text-neutral-700 transition-colors inline-flex items-center gap-1.5"
-            data-testid="tab-webhooks"
-          >
-            <span>Webhooks</span>
-            <span class="px-1.5 py-0.5 text-[10px] rounded bg-neutral-100 text-neutral-500">Deferred</span>
-          </button>
+          @if (flags.apiKeysEnabled) {
+            <button
+              type="button"
+              (click)="activeTab.set('keys')"
+              [class.border-[#944434]]="activeTab() === 'keys'"
+              [class.text-[#944434]]="activeTab() === 'keys'"
+              [class.border-transparent]="activeTab() !== 'keys'"
+              [class.text-neutral-500]="activeTab() !== 'keys'"
+              class="py-3 px-1 border-b-2 font-medium text-xs cursor-pointer hover:text-neutral-700 transition-colors"
+              data-testid="tab-keys"
+            >
+              API Keys
+            </button>
+          }
+          @if (flags.webhooksEnabled) {
+            <button
+              type="button"
+              (click)="activeTab.set('webhooks')"
+              [class.border-[#944434]]="activeTab() === 'webhooks'"
+              [class.text-[#944434]]="activeTab() === 'webhooks'"
+              [class.border-transparent]="activeTab() !== 'webhooks'"
+              [class.text-neutral-500]="activeTab() !== 'webhooks'"
+              class="py-3 px-1 border-b-2 font-medium text-xs cursor-pointer hover:text-neutral-700 transition-colors"
+              data-testid="tab-webhooks"
+            >
+              Webhooks
+            </button>
+          }
         </nav>
       </div>
 
@@ -426,6 +429,7 @@ function paymentMethodsValidator(group: AbstractControl): ValidationErrors | nul
   `,
 })
 export class SettingsPage {
+  protected readonly flags = inject(FEATURE_FLAGS);
   private readonly settingsApi = inject(SettingsApi);
   private readonly fb = inject(FormBuilder);
   private readonly qc = injectQueryClient();

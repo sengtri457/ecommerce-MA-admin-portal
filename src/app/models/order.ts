@@ -102,45 +102,14 @@ export interface OrderDetail {
   updatedAt: string;
 }
 
-/**
- * Mirrors Spring Boot `PaymentStatusHistoryResponse`.
- */
-export interface PaymentStatusHistoryEntry {
-  id: string;
-  fromStatus: string | null;
-  toStatus: string;
-  changedBy?: string | null;
-  note?: string | null;
-  changedAt: string;
-}
-
-/**
- * Mirrors Spring Boot `AdminPaymentDetailResponse` returned by
- * `POST /api/v1/admin/payments/{orderId}/reconcile`.
- */
-export interface AdminPaymentDetail {
-  paymentId: string;
-  orderId: string;
-  orderNumber: string;
-  orderStatus: OrderStatus;
-  paymentStatus: string;
-  provider: string;
-  amount: number;
-  currency: string;
-  exchangeRate?: number | null;
-  merchantAccountId?: string | null;
-  billNumber?: string | null;
-  md5?: string | null;
-  providerTransactionId?: string | null;
-  expiresAt?: string | null;
-  verifiedAt?: string | null;
-  failedAt?: string | null;
-  failureReason?: string | null;
-  redactedProviderMetadata?: string | null;
-  createdAt: string;
-  updatedAt: string;
-  statusHistory?: PaymentStatusHistoryEntry[];
-}
+export type {
+  AdminPaymentDetail,
+  AdminPaymentListParams,
+  AdminPaymentSummary,
+  PaymentProvider,
+  PaymentStatus,
+  PaymentStatusHistoryEntry,
+} from './payment';
 
 export interface OrderActionNoteRequest {
   note?: string;

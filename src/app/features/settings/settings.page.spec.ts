@@ -158,8 +158,11 @@ describe('SettingsPage', () => {
     });
   });
 
-  it('renders deferred notices for unsupported API Keys and Webhooks tabs without making HTTP calls', async () => {
+  it('hides unsupported API Keys and Webhooks tabs by default and never makes 404 HTTP calls', async () => {
     await flush();
+
+    expect(fixture.nativeElement.querySelector('[data-testid="tab-keys"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="tab-webhooks"]')).toBeNull();
 
     component.activeTab.set('keys');
     fixture.detectChanges();
