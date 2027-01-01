@@ -34,6 +34,7 @@ import {
 } from '../../models/product';
 import { Category, Department, Subcategory } from '../../models/taxonomy';
 import { ImageUploadComponent } from '../../shared/image-upload/image-upload.component';
+import { ConfirmDialogService } from '../../shared/confirm-dialog/confirm-dialog.service';
 import { ToastService } from '../../shared/toast/toast.service';
 
 const COLOR_HEX_PATTERN = /^#[0-9A-Fa-f]{6}$/;
@@ -71,7 +72,7 @@ const COLOR_HEX_PATTERN = /^#[0-9A-Fa-f]{6}$/;
           <button
             type="button"
             (click)="onSubmit()"
-            [disabled]="isSubmitting() || form.invalid"
+            [disabled]="isSubmitting() || form.invalid || taxonomyQuery.isLoadingError()"
             class="inline-flex items-center gap-1.5 px-4 py-2 bg-neutral-900 text-white font-medium text-xs rounded-lg hover:bg-neutral-800 disabled:opacity-50 transition-colors shadow-xs cursor-pointer"
             data-testid="submit-product-btn"
           >
@@ -231,7 +232,12 @@ const COLOR_HEX_PATTERN = /^#[0-9A-Fa-f]{6}$/;
                     <label class="block text-xs font-semibold text-neutral-800 uppercase tracking-wider">
                       Taxonomy Hierarchy *
                     </label>
-                    @if (taxonomyQuery.isLoading()) {
+                    @if (taxonomyQuery.isLoadingError()) {
+                      <span class="text-[11px] text-red-600" role="alert" data-testid="taxonomy-error">
+                        Could not load categories, so this product cannot be saved.
+                        <button type="button" (click)="taxonomyQuery.refetch()" class="font-semibold underline cursor-pointer">Retry</button>
+                      </span>
+                    } @else if (taxonomyQuery.isLoading()) {
                       <span class="text-[11px] text-neutral-400 animate-pulse">Loading taxonomy...</span>
                     } @else {
                       <span class="text-[11px] text-neutral-400">Department &rarr; Category &rarr; Subcategory</span>
@@ -453,6 +459,7 @@ export class ProductEditorPage {
   private readonly router = inject(Router);
   private readonly qc = injectQueryClient();
   private readonly toast = inject(ToastService);
+  private readonly confirmDialog = inject(ConfirmDialogService);
 
   readonly id = input<string | undefined>();
 
@@ -666,6 +673,7 @@ export class ProductEditorPage {
   }
 
   async onSubmit(): Promise<void> {
+    if (this.taxonomyQuery.isLoadingError()) return;
     if (this.form.invalid || this.isSubmitting()) {
       this.form.markAllAsTouched();
       return;
@@ -688,6 +696,21 @@ export class ProductEditorPage {
       this.submitError.set(msg);
       this.toast.error(msg);
       return;
+    }
+
+    const submittedIds = new Set(rawVariants.map((v) => v.id));
+    const removedVariants = this.isEditMode()
+      ? this.originalVariants.filter((v) => !submittedIds.has(v.id))
+      : [];
+    if (removedVariants.length > 0) {
+      const confirmed = await this.confirmDialog.open({
+        title: 'Delete variants',
+        message: `Saving deletes these variants: ${removedVariants.map((v) => v.sku).join(', ')}.`,
+        confirmText: 'Save and delete',
+        cancelText: 'Keep editing',
+        danger: true,
+      });
+      if (!confirmed) return;
     }
 
     this.isSubmitting.set(true);
@@ -732,13 +755,10 @@ export class ProductEditorPage {
       await this.api.update(productId, productRequest);
 
       const originalById = new Map(this.originalVariants.map((v) => [v.id, v]));
-      const submittedIds = new Set(rawVariants.filter((v) => v.id).map((v) => v.id));
 
       // 1. Delete removed variants
-      for (const orig of this.originalVariants) {
-        if (!submittedIds.has(orig.id)) {
-          await this.api.removeVariant(orig.id);
-        }
+      for (const removed of removedVariants) {
+        await this.api.removeVariant(removed.id);
       }
 
       // 2. Add new variants & update modified variants (plus delta stock adjustments)
