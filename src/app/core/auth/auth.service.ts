@@ -361,6 +361,15 @@ export class AuthService {
     return result;
   }
 
+  /** Leaves the page for Google. Throws if the redirect cannot start. */
+  async signInWithGoogle(): Promise<void> {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: `${window.location.origin}/auth/callback` },
+    });
+    if (error) throw error;
+  }
+
   async signOut(): Promise<unknown> {
     if (typeof localStorage !== 'undefined') {
       localStorage.removeItem('ma_mock_session');

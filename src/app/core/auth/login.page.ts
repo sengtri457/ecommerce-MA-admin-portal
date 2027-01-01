@@ -11,9 +11,11 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from './auth.service';
 import { environment } from '../../../environments/environment';
 
-/** Messages for `/login?error=...`, set by the admin guard. */
+/** Messages for `/login?error=...`, set by the admin guard and the Google callback. */
 const LOGIN_ERRORS: Record<string, string> = {
   api: 'Cannot reach the API. Please try again.',
+  google: 'Google sign-in was cancelled or failed. Please try again.',
+  role: 'Admin access required. Ask an administrator to promote your account.',
 };
 
 @Component({
@@ -76,6 +78,19 @@ const LOGIN_ERRORS: Record<string, string> = {
             }
           </button>
         </form>
+
+        <!-- Mock mode has no Supabase project to redirect to. -->
+        @if (!isMockMode) {
+          <button
+            type="button"
+            (click)="onGoogleLogin()"
+            [disabled]="loading()"
+            class="w-full mt-3 py-2.5 px-4 bg-white hover:bg-neutral-50 border border-neutral-300 disabled:opacity-50 text-neutral-900 font-medium rounded-lg text-sm transition-colors cursor-pointer disabled:cursor-not-allowed"
+            data-testid="google-login-btn"
+          >
+            Continue with Google
+          </button>
+        }
 
         @if (isMockMode) {
           <div class="mt-6 pt-5 border-t border-neutral-200 space-y-4">
@@ -167,6 +182,19 @@ export class LoginPage {
     if (!this.isMockMode || this.loading()) return;
     this.auth.signInAsDemoAdmin();
     await this.router.navigate(['/dashboard']);
+  }
+
+  async onGoogleLogin(): Promise<void> {
+    if (this.loading()) return;
+    this.loading.set(true);
+    this.errorMessage.set(null);
+    try {
+      await this.auth.signInWithGoogle();
+      // Stay disabled: the browser is leaving for Google.
+    } catch {
+      this.errorMessage.set(LOGIN_ERRORS['google']);
+      this.loading.set(false);
+    }
   }
 
   async onDevTokenLogin(): Promise<void> {

@@ -7,6 +7,10 @@ export const routes: Routes = [
     loadComponent: () => import('./core/auth/login.page').then((m) => m.LoginPage),
   },
   {
+    path: 'auth/callback',
+    loadComponent: () => import('./core/auth/auth-callback.page').then((m) => m.AuthCallbackPage),
+  },
+  {
     path: 'unauthorized',
     loadComponent: () => import('./core/auth/unauthorized.page').then((m) => m.UnauthorizedPage),
   },
