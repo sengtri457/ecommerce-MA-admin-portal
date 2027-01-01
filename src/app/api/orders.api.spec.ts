@@ -9,6 +9,7 @@ import {
   OrderStatus,
   OrderSummary,
   getAllowedOrderTransitions,
+  getPaymentWarnings,
 } from '../models/order';
 import { OrdersApi } from './orders.api';
 
@@ -273,6 +274,23 @@ describe('getAllowedOrderTransitions (COD & KHQR rules)', () => {
 
     const deliveredActions = getAllowedOrderTransitions('DELIVERED', 'CASH_ON_DELIVERY');
     expect(deliveredActions.some((a) => a.to === 'REFUNDED')).toBe(true);
+  });
+
+  it('warns about late KHQR payments, but never because of a note an admin typed', () => {
+    const order = (note: string, changedBy: string | null = null, status: OrderStatus = 'PROCESSING') => ({
+      status,
+      statusHistory: [{ id: 'h', fromStatus: status, toStatus: status, changedAt: 't', note, changedBy }],
+    });
+    const noCash = 'KHQR payment confirmed after the switch to cash: do not collect cash';
+    const twice = 'This order was paid by KHQR and in cash. Must be refunded. KHQR transaction: tx9';
+    const cancelled = 'This cancelled order was paid by KHQR. KHQR transaction: tx7';
+    const paid = { paymentStatus: 'PAID', providerTransactionId: 'tx7' };
+
+    expect(getPaymentWarnings(order(noCash))[0].text).toBe('Paid by KHQR. Do not collect cash.');
+    expect(getPaymentWarnings(order(twice))[0]).toMatchObject({ kind: 'refund', transactionId: 'tx9' });
+    expect(getPaymentWarnings(order(twice, 'admin-1'))).toEqual([]);
+    expect(getPaymentWarnings(order('', null, 'CANCELLED'), paid)).toHaveLength(1);
+    expect(getPaymentWarnings(order(cancelled, null, 'CANCELLED'), paid)).toHaveLength(1);
   });
 
   it('never offers Cancel on a paid KHQR order', () => {

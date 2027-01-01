@@ -16,6 +16,7 @@ describe('OrderActionsComponent', () => {
   let mockApi: {
     transition: ReturnType<typeof vi.fn>;
     markDelivered: ReturnType<typeof vi.fn>;
+    getById: ReturnType<typeof vi.fn>;
     reconcilePayment: ReturnType<typeof vi.fn>;
   };
   let mockConfirmDialog: {
@@ -54,6 +55,7 @@ describe('OrderActionsComponent', () => {
         createOrder(to),
       ),
       markDelivered: vi.fn().mockImplementation(async () => createOrder('DELIVERED')),
+      getById: vi.fn(),
       reconcilePayment: vi.fn().mockResolvedValue({
         paymentId: 'pay-1',
         orderId: 'ord-1001',
@@ -150,7 +152,9 @@ describe('OrderActionsComponent', () => {
   });
 
   it('asks about the cash before marking a cash order delivered', async () => {
-    fixture.componentRef.setInput('order', createOrder('READY_FOR_PICKUP', 'CASH_ON_DELIVERY'));
+    const order = createOrder('READY_FOR_PICKUP', 'CASH_ON_DELIVERY');
+    mockApi.getById.mockResolvedValue(order);
+    fixture.componentRef.setInput('order', order);
     fixture.detectChanges();
 
     mockConfirmDialog.open.mockResolvedValueOnce(false);
@@ -162,6 +166,12 @@ describe('OrderActionsComponent', () => {
 
     await component.markDelivered();
     expect(mockApi.markDelivered).toHaveBeenCalled();
+
+    // Paid by KHQR in the meantime: no cash question.
+    mockConfirmDialog.open.mockClear();
+    mockApi.getById.mockResolvedValue(createOrder('READY_FOR_PICKUP', 'BAKONG_KHQR'));
+    await component.markDelivered();
+    expect(mockConfirmDialog.open).not.toHaveBeenCalled();
   });
 
   it('requires ConfirmDialog confirmation for Cancel and Refund and forwards optional admin note', async () => {

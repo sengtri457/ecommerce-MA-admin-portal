@@ -25,6 +25,7 @@ import {
   OrderSummary,
   formatOrderCurrency,
   formatOrderPaymentMethod,
+  getPaymentWarnings,
 } from '../../models/order';
 import { paymentHeadline } from '../../models/payment';
 import { CopyButtonComponent } from '../../shared/copy-button/copy-button.component';
@@ -382,6 +383,26 @@ function toIsoDayEnd(dateInput: string): string | undefined {
                   </button>
                 </div>
               } @else if (detailQuery.data(); as detail) {
+                @for (warning of paymentWarnings(); track warning.kind) {
+                  <div
+                    role="alert"
+                    [attr.data-testid]="'payment-warning-' + warning.kind"
+                    class="p-4 rounded-xl border text-sm space-y-1"
+                    [class]="warning.kind === 'refund' ? 'bg-rose-50 border-rose-300 text-rose-900' : 'bg-amber-50 border-amber-300 text-amber-900'"
+                  >
+                    <p class="font-semibold">{{ warning.text }}</p>
+                    @if (warning.kind === 'refund') {
+                      <p class="text-xs">Send the money back yourself. The portal cannot do it.</p>
+                      @if (warning.transactionId) {
+                        <div class="flex items-center gap-2 text-xs min-w-0">
+                          <span class="shrink-0">KHQR transaction</span>
+                          <app-copy-button [text]="warning.transactionId" label="KHQR transaction" />
+                        </div>
+                      }
+                    }
+                  </div>
+                }
+
                 <!-- Fulfillment & Payment Actions -->
                 <div class="p-4 bg-neutral-50 rounded-xl border border-neutral-200 space-y-2">
                   <span class="text-xs font-semibold text-neutral-600 uppercase tracking-wider block">
@@ -582,7 +603,9 @@ function toIsoDayEnd(dateInput: string): string | undefined {
                         <li class="p-3.5 text-xs space-y-1">
                           <div class="flex flex-wrap items-center justify-between gap-2">
                             <span class="font-semibold text-neutral-900 font-mono">
-                              @if (entry.fromStatus) {
+                              @if (entry.fromStatus === entry.toStatus) {
+                                Note
+                              } @else if (entry.fromStatus) {
                                 {{ entry.fromStatus }} &rarr; {{ entry.toStatus }}
                               } @else {
                                 {{ entry.toStatus }}
@@ -708,6 +731,11 @@ export class OrdersPage {
       queryFn: ({ signal: abortSignal }) => this.paymentsApi.get(orderId!, abortSignal),
       enabled: orderId !== null,
     };
+  });
+
+  protected readonly paymentWarnings = computed(() => {
+    const order = this.detailQuery.data();
+    return order ? getPaymentWarnings(order, this.paymentQuery.data()) : [];
   });
 
   protected readonly ordersList = computed<OrderSummary[]>(

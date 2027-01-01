@@ -138,6 +138,60 @@ export function isCashOnDelivery(paymentMethod: string | null | undefined): bool
   return (paymentMethod ?? '').trim().toUpperCase() === 'CASH_ON_DELIVERY';
 }
 
+export interface PaymentWarning {
+  kind: 'no-cash' | 'refund';
+  text: string;
+  transactionId?: string | null;
+}
+
+// shortcut: matches the backend's note text, replace with `needsManualRefund` once backend #66 ships.
+const PAYMENT_NOTES: readonly (PaymentWarning & { prefix: string })[] = [
+  {
+    prefix: 'KHQR payment confirmed after the switch to cash',
+    kind: 'no-cash',
+    text: 'Paid by KHQR. Do not collect cash.',
+  },
+  {
+    prefix: 'This order was paid by KHQR and in cash',
+    kind: 'refund',
+    text: 'Refund needed: paid twice.',
+  },
+  {
+    prefix: 'This cancelled order was paid by KHQR',
+    kind: 'refund',
+    text: 'Refund needed: this order was cancelled after payment.',
+  },
+];
+
+/** Late KHQR payments that staff must act on. Returns at most one warning of each kind. */
+export function getPaymentWarnings(
+  order: Pick<OrderDetail, 'status' | 'statusHistory'>,
+  payment?: { paymentStatus: string; providerTransactionId?: string | null } | null,
+): PaymentWarning[] {
+  const warnings: PaymentWarning[] = [];
+  for (const { prefix, kind, text } of PAYMENT_NOTES) {
+    // The backend writes these notes itself, so an admin's note with the same text never counts.
+    const entry = order.statusHistory.find((h) => !h.changedBy && h.note?.startsWith(prefix));
+    if (entry && !warnings.some((w) => w.kind === kind)) {
+      const transactionId = /KHQR transaction:\s*(\S+)/.exec(entry.note ?? '')?.[1] ?? null;
+      warnings.push({ kind, text, transactionId });
+    }
+  }
+  // Not every late payment on a cancelled order writes a note.
+  if (
+    order.status === 'CANCELLED' &&
+    payment?.paymentStatus === 'PAID' &&
+    !warnings.some((w) => w.kind === 'refund')
+  ) {
+    warnings.push({
+      kind: 'refund',
+      text: 'Refund needed: this order was cancelled after payment.',
+      transactionId: payment.providerTransactionId ?? null,
+    });
+  }
+  return warnings;
+}
+
 export function formatOrderPaymentMethod(paymentMethod: string | null | undefined): string {
   switch ((paymentMethod ?? '').trim().toUpperCase()) {
     case 'BAKONG_KHQR':

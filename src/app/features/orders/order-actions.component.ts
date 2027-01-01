@@ -230,12 +230,12 @@ export class OrderActionsComponent {
     () => this.transitionMutation.isPending() || this.reconcileMutation.isPending(),
   );
 
-  async executeTransition(to: OrderStatus): Promise<void> {
+  async executeTransition(to: OrderStatus, order = this.order()): Promise<void> {
     if (this.isBusy()) return;
     this.actionError.set(null);
     try {
       await this.transitionMutation.mutateAsync({
-        order: this.order(),
+        order,
         to,
         note: this.actionNote(),
       });
@@ -246,8 +246,20 @@ export class OrderActionsComponent {
 
   async markDelivered(): Promise<void> {
     if (this.isBusy()) return;
+    let order = this.order();
     if (this.isCodOrder()) {
-      const order = this.order();
+      // The customer may have paid the old QR since this drawer opened.
+      try {
+        order = await this.api.getById(order.orderId);
+      } catch (err: unknown) {
+        const { message } = normalizeApiError(err);
+        this.actionError.set(message);
+        this.toast.error(message);
+        return;
+      }
+      this.orderUpdated.emit(order);
+    }
+    if (isCashOnDelivery(order.paymentMethod)) {
       const collected = await this.confirmDialog.open({
         title: 'Mark delivered',
         message: `Did you collect ${formatOrderCurrency(order.totalAmount, order.currency)} in cash?`,
@@ -256,7 +268,7 @@ export class OrderActionsComponent {
       });
       if (!collected) return;
     }
-    await this.executeTransition('DELIVERED');
+    await this.executeTransition('DELIVERED', order);
   }
 
   async reconcilePayment(): Promise<void> {
