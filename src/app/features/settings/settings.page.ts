@@ -30,7 +30,7 @@ import {
 } from '../../models/settings';
 import { ToastService } from '../../shared/toast/toast.service';
 
-type SettingsTab = 'general' | 'payments' | 'keys' | 'webhooks';
+type SettingsTab = 'general' | 'payments';
 
 function paymentMethodsValidator(group: AbstractControl): ValidationErrors | null {
   const khqr = Boolean(group.get('bakongKhqrEnabled')?.value);
@@ -93,34 +93,7 @@ function paymentMethodsValidator(group: AbstractControl): ValidationErrors | nul
           >
             Payment Methods
           </button>
-          @if (flags.apiKeysEnabled) {
-            <button
-              type="button"
-              (click)="activeTab.set('keys')"
-              [class.border-[#944434]]="activeTab() === 'keys'"
-              [class.text-[#944434]]="activeTab() === 'keys'"
-              [class.border-transparent]="activeTab() !== 'keys'"
-              [class.text-neutral-500]="activeTab() !== 'keys'"
-              class="py-3 px-1 border-b-2 font-medium text-xs cursor-pointer hover:text-neutral-700 transition-colors"
-              data-testid="tab-keys"
-            >
-              API Keys
-            </button>
-          }
-          @if (flags.webhooksEnabled) {
-            <button
-              type="button"
-              (click)="activeTab.set('webhooks')"
-              [class.border-[#944434]]="activeTab() === 'webhooks'"
-              [class.text-[#944434]]="activeTab() === 'webhooks'"
-              [class.border-transparent]="activeTab() !== 'webhooks'"
-              [class.text-neutral-500]="activeTab() !== 'webhooks'"
-              class="py-3 px-1 border-b-2 font-medium text-xs cursor-pointer hover:text-neutral-700 transition-colors"
-              data-testid="tab-webhooks"
-            >
-              Webhooks
-            </button>
-          }
+
         </nav>
       </div>
 
@@ -259,15 +232,7 @@ function paymentMethodsValidator(group: AbstractControl): ValidationErrors | nul
                   }
                 </div>
 
-                <label class="inline-flex items-center gap-2.5 text-xs font-medium text-neutral-700 cursor-pointer pt-5">
-                  <input
-                    type="checkbox"
-                    formControlName="autoAssignCouriers"
-                    data-testid="auto-assign-checkbox"
-                    class="rounded border-neutral-300 text-neutral-900 focus:ring-neutral-900"
-                  />
-                  <span>Auto-assign couriers when available</span>
-                </label>
+
               </div>
 
               <div class="flex items-center justify-end pt-4 border-t border-neutral-100">
@@ -392,44 +357,10 @@ function paymentMethodsValidator(group: AbstractControl): ValidationErrors | nul
         </div>
       }
 
-      <!-- TAB 3: API Keys (Unsupported in Backend — Deferred) -->
-      @if (activeTab() === 'keys') {
-        <div
-          class="bg-white border border-neutral-200/90 rounded-2xl shadow-xs p-8 max-w-2xl space-y-3"
-          data-testid="api-keys-deferred"
-        >
-          <span class="inline-flex px-2.5 py-0.5 text-[10px] font-semibold uppercase rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-            Backend Support Pending
-          </span>
-          <h2 class="text-base font-semibold text-neutral-900">Developer API Keys</h2>
-          <p class="text-xs text-neutral-600 leading-relaxed">
-            API key provisioning and revocation endpoints are not yet available in the Spring Boot backend.
-            This section is disabled to prevent invalid API calls and will be activated once backend support ships.
-          </p>
-        </div>
-      }
-
-      <!-- TAB 4: Webhooks (Unsupported in Backend — Deferred) -->
-      @if (activeTab() === 'webhooks') {
-        <div
-          class="bg-white border border-neutral-200/90 rounded-2xl shadow-xs p-8 max-w-2xl space-y-3"
-          data-testid="webhooks-deferred"
-        >
-          <span class="inline-flex px-2.5 py-0.5 text-[10px] font-semibold uppercase rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-            Backend Support Pending
-          </span>
-          <h2 class="text-base font-semibold text-neutral-900">Webhook Subscriptions</h2>
-          <p class="text-xs text-neutral-600 leading-relaxed">
-            Webhook subscription management endpoints are not yet available in the Spring Boot backend.
-            This section is disabled to prevent invalid API calls and will be activated once backend support ships.
-          </p>
-        </div>
-      }
     </div>
   `,
 })
 export class SettingsPage {
-  protected readonly flags = inject(FEATURE_FLAGS);
   private readonly settingsApi = inject(SettingsApi);
   private readonly fb = inject(FormBuilder);
   private readonly qc = injectQueryClient();
@@ -449,6 +380,7 @@ export class SettingsPage {
       [Validators.required, Validators.min(1), Validators.max(999999.99)],
     ],
     vatNumber: ['', [Validators.maxLength(50)]],
+    // Not shown: kept so that saving sends back the loaded value.
     autoAssignCouriers: [false],
   });
 

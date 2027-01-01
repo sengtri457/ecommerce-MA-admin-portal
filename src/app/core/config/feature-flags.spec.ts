@@ -9,8 +9,7 @@ describe('FEATURE_FLAGS', () => {
     expect(flags).toEqual(DEFAULT_FEATURE_FLAGS);
     expect(flags.couriersEnabled).toBe(false);
     expect(flags.dispatchMapEnabled).toBe(false);
-    expect(flags.apiKeysEnabled).toBe(false);
-    expect(flags.webhooksEnabled).toBe(false);
+
     expect(flags.reviewModerationEnabled).toBe(false);
   });
 });
