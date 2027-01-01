@@ -7,19 +7,21 @@ This project was generated using [Angular CLI](https://github.com/angular/angula
 To start a local development server, run:
 
 ```bash
-ng serve
+npm start
 ```
 
 Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
 
 ### Use the real backend
 
-The development build uses mock data until you change `src/environments/environment.development.ts`:
+The development build uses mock data until `.env` has the Supabase values:
 
 1. Start the backend on port 8080 with `SPRING_PROFILES_ACTIVE=supabase` and `APP_CORS_ALLOWED_ORIGINS=http://localhost:4200`.
-2. Set `supabaseUrl` and `supabaseAnonKey` to the same Supabase project the backend uses. Use the public anon key. Never put the service-role key in this repository.
-3. Set `useMockData` to `false`.
+2. Copy `.env.example` to `.env` and fill in `SUPABASE_URL` and `SUPABASE_ANON_KEY` from the same Supabase project the backend uses. Use the public anon key, never the service-role key.
+3. Run `npm start`. Plain `ng serve` does not read `.env`.
 4. Give one backend user `ROLE_ADMIN` and sign in with that account.
+
+For a hosted build such as Vercel, set `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `API_BASE_URL` in the host's environment variables and build with `npm run build`.
 
 ### Google sign-in
 
@@ -44,7 +46,7 @@ ng generate --help
 To build the project run:
 
 ```bash
-ng build
+npm run build
 ```
 
 This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
