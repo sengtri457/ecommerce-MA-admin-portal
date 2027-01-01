@@ -186,4 +186,4 @@ These follow the backend `development` branch. They have not yet been checked ag
 - **Categories** are loaded from `/admin/taxonomy/tree`. The backend must include that endpoint (backend issue #51) before this version is deployed.
 - **Deleted shoppers** keep an address ending in `@deleted.invalid`. The portal shows "Deleted account" and hides their role and status controls.
 - **Google sign-in** uses PKCE and returns to `/auth/callback`. Only `ROLE_ADMIN` accounts get in.
-- **Mock data** stays on in development until the Supabase values are supplied (issue #19). The mock layer and the unused courier code stay until the repo owner approves removing them (issue #31).
+- **Sign-in** is real in every build: email and password or Google. The demo and pasted-token options are gone, and mock data is off. Supabase values come from `.env`, which only `npm start` and `npm run build` read. The mock layer and the unused courier code stay until the repo owner approves removing them (issue #31).

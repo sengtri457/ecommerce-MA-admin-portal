@@ -255,20 +255,4 @@ describe('AuthService', () => {
     expect(service.session()?.user.id).toBe('user-admin-1');
   });
 
-  it('preserves a stored dev live token when INITIAL_SESSION(null) fires during cold reload', async () => {
-    await service.ready;
-
-    if (typeof sessionStorage !== 'undefined') {
-      sessionStorage.setItem('ma_dev_live_token', 'stored-dev-jwt');
-    }
-
-    // Simulate Supabase emitting INITIAL_SESSION(null) before initializeSession restores the dev token
-    authStateCallback!('INITIAL_SESSION', null);
-
-    expect(tokenProvider.getStoredDevLiveToken()).toBe('stored-dev-jwt');
-
-    if (typeof sessionStorage !== 'undefined') {
-      sessionStorage.removeItem('ma_dev_live_token');
-    }
-  });
 });

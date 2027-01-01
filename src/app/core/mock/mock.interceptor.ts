@@ -2,7 +2,6 @@ import { HttpInterceptorFn, HttpResponse } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { delay, of } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { AuthTokenProvider } from '../auth/auth-token.provider';
 import { MockDbService } from './mock-db.service';
 import {
   AdminPaymentDetail,
@@ -54,46 +53,6 @@ import {
   UpdateStoreSettingsRequest,
 } from '../../models/settings';
 
-function shouldForwardToLiveBackendInDevTokenMode(
-  method: string,
-  path: string,
-  hasSortParam: boolean,
-): boolean {
-  if (path === '/users/me') {
-    return true;
-  }
-  if (path.startsWith('/admin/dashboard/')) {
-    return true;
-  }
-  if (
-    path.startsWith('/catalog/') ||
-    path.startsWith('/admin/departments') ||
-    path.startsWith('/admin/categories') ||
-    path.startsWith('/admin/subcategories')
-  ) {
-    return true;
-  }
-  if (path.startsWith('/admin/products')) {
-    return true;
-  }
-  if (
-    path.startsWith('/admin/orders') ||
-    path.startsWith('/admin/payments') ||
-    path.startsWith('/admin/refunds')
-  ) {
-    return true;
-  }
-  if (
-    path.startsWith('/admin/users') ||
-    path.startsWith('/admin/promotions') ||
-    path.startsWith('/admin/reviews') ||
-    path.startsWith('/admin/settings') ||
-    path.startsWith('/admin/banners')
-  ) {
-    return true;
-  }
-  return false;
-}
 
 let mockAdminRefunds: AdminRefund[] = [
   {
@@ -499,19 +458,9 @@ export const mockInterceptor: HttpInterceptorFn = (req, next) => {
     return next(req);
   }
 
-  const tokenProvider = inject(AuthTokenProvider);
   const method = req.method;
   const path = req.url.slice(environment.apiBaseUrl.length);
 
-  // In dev mode, when the user explicitly pasted a live Supabase JWT, forward already-migrated
-  // real-backend endpoints (Auth, Dashboard, Recent Orders, Categories) directly to localhost:8080.
-  if (
-    !environment.production &&
-    tokenProvider.isDevLiveMode() &&
-    shouldForwardToLiveBackendInDevTokenMode(method, path, req.params.has('sort'))
-  ) {
-    return next(req);
-  }
 
   const mockDb = inject(MockDbService);
 

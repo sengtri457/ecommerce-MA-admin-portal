@@ -14,7 +14,7 @@ Once the server is running, open your browser and navigate to `http://localhost:
 
 ### Use the real backend
 
-The development build uses mock data until `.env` has the Supabase values:
+The portal always uses the real backend:
 
 1. Start the backend on port 8080 with `SPRING_PROFILES_ACTIVE=supabase` and `APP_CORS_ALLOWED_ORIGINS=http://localhost:4200`.
 2. Copy `.env.example` to `.env` and fill in `SUPABASE_URL` and `SUPABASE_ANON_KEY` from the same Supabase project the backend uses. Use the public anon key, never the service-role key.
@@ -25,7 +25,7 @@ For a hosted build such as Vercel, set `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `
 
 ### Google sign-in
 
-"Continue with Google" appears only when `useMockData` is `false`. In the Supabase project, enable the Google provider and add `http://localhost:4200/auth/callback` (and the same path on the live site) to the redirect URLs. An account needs `ROLE_ADMIN` in the backend to get in.
+In the Supabase project, enable the Google provider and add `http://localhost:4200/auth/callback` (and the same path on the live site) to the redirect URLs. An account needs `ROLE_ADMIN` in the backend to get in.
 
 ## Code scaffolding
 
