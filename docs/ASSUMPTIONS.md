@@ -1,6 +1,8 @@
 # Project Assumptions & Technical Decisions Log
 
-This document records all architectural decisions, package version selections, API assumptions, and open questions across the implementation phases of the **MA E-Commerce Admin Portal**.
+This document records all architectural decisions, package version selections, API assumptions, and open questions across the implementation phases of the **ClothesDev Admin Portal**.
+
+> Sections 3 to 10 record the original mock-first build. Where they disagree with section 11, section 11 is right.
 
 ---
 
@@ -46,7 +48,7 @@ This document records all architectural decisions, package version selections, A
 ## 4. Environment & Security
 
 - **Supabase Credentials**: Configured with placeholders in `src/environments/environment.ts` and `src/environments/environment.development.ts`. Real keys should be supplied prior to production deployment.
-- **Role Verification**: `AuthService.isAdmin` strictly checks `session.user.app_metadata.role` (`ADMIN` or `ROLE_ADMIN`) and never reads `user_metadata`.
+- **Role Verification**: In live mode `AuthService.isAdmin` uses the role in the backend profile (`ROLE_ADMIN`), never `user_metadata`.
 - **Token Protection**: `authInterceptor` inspects destination URLs and only attaches `Authorization: Bearer <token>` when `req.url.startsWith(environment.apiBaseUrl)`, preventing any credential leakage to Mapbox GL or external endpoints.
 
 ---
@@ -168,3 +170,20 @@ This document records all architectural decisions, package version selections, A
   - Store Profile form for address, contact information, currency, and delivery boundary radius.
   - API Key Security: secrets masked by default (`ma_live_••••••••••••9a7b`), explicit "Reveal" endpoint trigger, copy button, and destructive revocation with `ConfirmDialogService`.
   - Webhooks: endpoint registrations with events subscriptions, active state toggles, and deletion.
+
+---
+
+## 11. Live API Decisions (January 2027)
+
+These follow the backend `development` branch. They have not yet been checked against a running backend (issue #31).
+
+- **Delivery is manual.** The portal has no live courier tracking. `/dispatch` and `/couriers` redirect to the dashboard. "Mark delivered" runs the remaining backend status steps in order.
+- **Paid KHQR orders** offer Refund, never Cancel. Cash orders can be cancelled before delivery and refunded after it.
+- **Refunds do not send money.** Staff pay the customer first, then record the payout reference. The portal sends `restockInventory` only when staff change it; otherwise the backend decides.
+- **Promotions** are read from either `active` or `isActive`. The backend most likely sends `active`.
+- **Settings** has no API key or webhook tabs, because the backend has no endpoints for them.
+- **Home banners** link to a department or to nothing. The mobile app opens no other link.
+- **Categories** are loaded from several public catalog endpoints until the backend adds `/admin/taxonomy/tree` (backend issue #51).
+- **Deleted shoppers** keep an address ending in `@deleted.invalid`. The portal shows "Deleted account" and hides their role and status controls.
+- **Google sign-in** uses PKCE and returns to `/auth/callback`. Only `ROLE_ADMIN` accounts get in.
+- **Mock data** stays on in development until the Supabase values are supplied (issue #19). The mock layer and the unused courier code stay until the repo owner approves removing them (issue #31).
