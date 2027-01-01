@@ -18,6 +18,16 @@ export interface AdminPromotion {
   isActive: boolean;
 }
 
+/** The backend's `boolean isActive` field reaches JSON as `active`; requests still use `isActive`. */
+export type RawPromotionDto = Omit<AdminPromotion, 'isActive'> & {
+  isActive?: boolean;
+  active?: boolean;
+};
+
+export function normalizePromotion({ active, ...raw }: RawPromotionDto): AdminPromotion {
+  return { ...raw, isActive: raw.isActive ?? active ?? false };
+}
+
 /**
  * Mirrors Spring Boot `PromotionRequest` accepted by `POST` and `PUT /api/v1/admin/promotions`.
  */

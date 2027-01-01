@@ -71,7 +71,7 @@ describe('PromotionsApi', () => {
       empty: false,
       hasNext: false,
       hasPrevious: false,
-      payload: [mockPromo],
+      payload: [{ ...mockPromo, isActive: undefined, active: true }],
     });
 
     const res = await promise;

@@ -17,6 +17,8 @@ import {
   AdminPromotion,
   PromotionListParams,
   PromotionRequest,
+  RawPromotionDto,
+  normalizePromotion,
 } from '../models/promotion';
 
 export type { PromotionListParams } from '../models/promotion';
@@ -55,39 +57,39 @@ export class PromotionsApi {
     });
 
     const res = await toAbortablePromise(
-      this.http.get<BackendPaginationResponse<AdminPromotion> | PagedResponse<AdminPromotion>>(
+      this.http.get<BackendPaginationResponse<RawPromotionDto> | PagedResponse<RawPromotionDto>>(
         this.baseUrl,
         { params: httpParams },
       ),
       signal,
     );
 
-    return normalizePaginationResponse<AdminPromotion>(res);
+    return normalizePaginationResponse(res, normalizePromotion);
   }
 
   async getById(promotionId: string, signal?: AbortSignal): Promise<AdminPromotion> {
     const res = await toAbortablePromise(
-      this.http.get<BackendSuccessResponse<AdminPromotion>>(`${this.baseUrl}/${promotionId}`),
+      this.http.get<BackendSuccessResponse<RawPromotionDto>>(`${this.baseUrl}/${promotionId}`),
       signal,
     );
-    return unwrapSuccessResponse<AdminPromotion>(res);
+    return normalizePromotion(unwrapSuccessResponse<RawPromotionDto>(res));
   }
 
   async create(request: PromotionRequest): Promise<AdminPromotion> {
     const res = await firstValueFrom(
-      this.http.post<BackendSuccessResponse<AdminPromotion>>(this.baseUrl, request),
+      this.http.post<BackendSuccessResponse<RawPromotionDto>>(this.baseUrl, request),
     );
-    return unwrapSuccessResponse<AdminPromotion>(res);
+    return normalizePromotion(unwrapSuccessResponse<RawPromotionDto>(res));
   }
 
   async update(promotionId: string, request: PromotionRequest): Promise<AdminPromotion> {
     const res = await firstValueFrom(
-      this.http.put<BackendSuccessResponse<AdminPromotion>>(
+      this.http.put<BackendSuccessResponse<RawPromotionDto>>(
         `${this.baseUrl}/${promotionId}`,
         request,
       ),
     );
-    return unwrapSuccessResponse<AdminPromotion>(res);
+    return normalizePromotion(unwrapSuccessResponse<RawPromotionDto>(res));
   }
 
   async updateStatus(promotionId: string, isActive: boolean): Promise<void> {
