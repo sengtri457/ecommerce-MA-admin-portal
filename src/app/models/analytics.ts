@@ -1,4 +1,4 @@
-export type AnalyticsRange = '7d' | '30d' | '90d';
+export type AnalyticsRange = '7d' | '30d' | '90d' | '365d';
 
 /**
  * Mirrors Spring Boot `AdminCommerceSummaryResponse` (`GET /api/v1/admin/dashboard/summary`).

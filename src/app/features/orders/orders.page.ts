@@ -108,11 +108,11 @@ function toIsoDayEnd(dateInput: string): string | undefined {
         </div>
       }
 
-      <!-- Status Filter Tabs with Windowed 90-Day Backend Counts -->
+      <!-- Status Filter Tabs with 365-Day Backend Counts -->
       <div class="space-y-1.5">
         <div class="flex items-center justify-between text-[11px] text-neutral-500">
           <span>Filter by order status</span>
-          <span data-testid="orders-counts-scope">Badge counts: last 90 days</span>
+          <span data-testid="orders-counts-scope">Badge counts: last 365 days</span>
         </div>
         <div class="border-b border-neutral-200">
           <nav class="flex space-x-2 overflow-x-auto pb-px" aria-label="Order Status Tabs">
@@ -598,11 +598,11 @@ export class OrdersPage {
     { key: 'REFUNDED', label: 'Refunded' },
   ];
 
-  // Windowed 90-day counts from verified backend analytics endpoint (replaces legacy size: 100 fetch)
+  // 365-day counts from verified backend analytics endpoint (replaces legacy size: 100 fetch)
   protected readonly statusCountsQuery = injectQuery(() => ({
-    queryKey: ['admin', 'analytics', 'sales', '90d'],
+    queryKey: ['admin', 'analytics', 'sales', '365d'],
     staleTime: 60_000,
-    queryFn: () => this.analyticsApi.getSalesAnalytics('90d'),
+    queryFn: () => this.analyticsApi.getSalesAnalytics('365d'),
   }));
 
   protected readonly ordersQuery = injectQuery(() => {

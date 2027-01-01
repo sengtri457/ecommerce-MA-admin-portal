@@ -21,6 +21,7 @@ import {
   OrderStatus,
   OrderTransitionAction,
   getAllowedOrderTransitions,
+  formatOrderCurrency,
   isCashOnDelivery,
 } from '../../models/order';
 import { ConfirmDialogService } from '../../shared/confirm-dialog/confirm-dialog.service';
@@ -100,11 +101,11 @@ import { ToastService } from '../../shared/toast/toast.service';
           } @else {
             <button
               type="button"
-              (click)="executeTransition(action.to)"
+              (click)="action.to === 'DELIVERED' ? markDelivered() : executeTransition(action.to)"
               [disabled]="isBusy()"
               [attr.data-testid]="'order-action-' + action.to"
               [class]="
-                action.to === 'DISPATCHED'
+                action.to === 'DELIVERED'
                   ? 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg text-white bg-neutral-900 hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-xs cursor-pointer'
                   : 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg text-neutral-800 bg-neutral-100 hover:bg-neutral-200 border border-neutral-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer'
               "
@@ -142,15 +143,9 @@ import { ToastService } from '../../shared/toast/toast.service';
         }
       </div>
 
-      @if (order().status === 'OUT_FOR_DELIVERY' && isCodOrder()) {
-        <p class="text-[11px] text-neutral-500" data-testid="cod-delivery-settlement-note">
-          Confirming delivery automatically settles this Cash on Delivery payment as PAID.
-        </p>
-      }
-
       @if (isCodOrder() && isPreDeliveryCodRefundRestricted()) {
         <p class="text-[11px] text-neutral-500" data-testid="cod-refund-policy-note">
-          Cash on Delivery orders cannot be refunded before delivery. Cancel the order instead.
+          Cash on delivery orders cannot be refunded before delivery. Cancel the order instead.
         </p>
       }
     </div>
@@ -187,12 +182,14 @@ export class OrderActionsComponent {
   );
 
   protected readonly transitionMutation = injectMutation(() => ({
-    mutationFn: (v: { orderId: string; to: OrderStatus; note?: string }) =>
-      this.api.transition(v.orderId, v.to, v.note),
+    mutationFn: (v: { order: OrderDetail; to: OrderStatus; note?: string }) =>
+      v.to === 'DELIVERED'
+        ? this.api.markDelivered(v.order, v.note)
+        : this.api.transition(v.order.orderId, v.to, v.note),
     onSuccess: (updated) => {
       this.actionError.set(null);
       this.actionNote.set('');
-      this.invalidateOrderCaches(updated.orderId);
+
       this.orderUpdated.emit(updated);
       this.toast.success(`Order #${updated.orderNumber} status updated to ${updated.status}.`);
     },
@@ -201,6 +198,8 @@ export class OrderActionsComponent {
       this.actionError.set(apiErr.message);
       this.toast.error(apiErr.message);
     },
+    // Also after a failure: a half-finished delivery must show its true status.
+    onSettled: (_updated, _err, v) => this.invalidateOrderCaches(v.order.orderId),
   }));
 
   protected readonly reconcileMutation = injectMutation(() => ({
@@ -239,13 +238,28 @@ export class OrderActionsComponent {
     this.actionError.set(null);
     try {
       await this.transitionMutation.mutateAsync({
-        orderId: this.order().orderId,
+        order: this.order(),
         to,
         note: this.actionNote(),
       });
     } catch {
       // Handled in mutation onError
     }
+  }
+
+  async markDelivered(): Promise<void> {
+    if (this.isBusy()) return;
+    if (this.isCodOrder()) {
+      const order = this.order();
+      const collected = await this.confirmDialog.open({
+        title: 'Mark delivered',
+        message: `Did you collect ${formatOrderCurrency(order.totalAmount, order.currency)} in cash?`,
+        confirmText: 'Yes, cash collected',
+        cancelText: 'Not yet',
+      });
+      if (!collected) return;
+    }
+    await this.executeTransition('DELIVERED');
   }
 
   async reconcilePayment(): Promise<void> {
@@ -263,11 +277,11 @@ export class OrderActionsComponent {
 
     const isRefund = action.to === 'REFUNDED';
     const orderNumber = this.order().orderNumber;
-    const title = isRefund ? 'Issue Refund' : 'Cancel Order';
+    const title = isRefund ? `Refund order ${orderNumber}` : 'Cancel Order';
     const message = isRefund
-      ? `Issue a refund for order ${orderNumber}? This records a completed admin refund and marks the order as REFUNDED.`
+      ? 'This records the refund and updates the order. It does not send money; pay the customer separately.'
       : `Cancel order ${orderNumber}? This releases active inventory reservations (or restocks unshipped COD items) and releases promotion usage.`;
-    const confirmText = isRefund ? 'Issue Refund' : 'Cancel Order';
+    const confirmText = isRefund ? 'Record refund' : 'Cancel Order';
 
     const confirmed = await this.confirmDialog.open({
       title,
@@ -282,7 +296,7 @@ export class OrderActionsComponent {
     this.actionError.set(null);
     try {
       await this.transitionMutation.mutateAsync({
-        orderId: this.order().orderId,
+        order: this.order(),
         to: action.to,
         note: this.actionNote(),
       });

@@ -168,7 +168,7 @@ export class RecentOrdersComponent {
       case 'BAKONG_KHQR':
         return 'Bakong KHQR';
       case 'CASH_ON_DELIVERY':
-        return 'Cash on Delivery';
+        return 'Cash on delivery';
       default:
         return method;
     }

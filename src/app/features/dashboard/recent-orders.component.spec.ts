@@ -87,7 +87,7 @@ describe('RecentOrdersComponent', () => {
 
     expect(el.textContent).toContain('ORD-2026-1002');
     expect(el.textContent).toContain('1 item');
-    expect(el.textContent).toContain('Cash on Delivery');
+    expect(el.textContent).toContain('Cash on delivery');
     expect(el.textContent).toContain('$89.50');
 
     const link = el.querySelector('[data-testid="view-order-link-ord-uuid-1001"]');

@@ -143,7 +143,7 @@ export function formatOrderPaymentMethod(paymentMethod: string | null | undefine
     case 'BAKONG_KHQR':
       return 'Bakong KHQR';
     case 'CASH_ON_DELIVERY':
-      return 'Cash on Delivery';
+      return 'Cash on delivery';
     default:
       return paymentMethod || 'Unknown';
   }
@@ -164,68 +164,36 @@ export function formatOrderCurrency(
 }
 
 /**
- * Payment-method-aware order transition resolver mirroring `OrderStatusTransitionPolicy`
- * and `OrderServiceImpl.refundOrder` (COD orders cannot be refunded before `DELIVERED`).
+ * Actions staff can take for an order, by status and payment method.
+ * A paid KHQR order is refunded, never cancelled: the backend cancels without refunding the
+ * payment or restoring stock. A cash order is cancelled before delivery and refunded after it.
  */
 export function getAllowedOrderTransitions(
   status: OrderStatus,
   paymentMethod?: string | null,
 ): OrderTransitionAction[] {
+  const cancel: OrderTransitionAction = { label: 'Cancel order', to: 'CANCELLED', danger: true };
+  const refund: OrderTransitionAction = { label: 'Refund', to: 'REFUNDED', danger: true };
+  const markDelivered: OrderTransitionAction = { label: 'Mark delivered', to: 'DELIVERED' };
   const cod = isCashOnDelivery(paymentMethod);
+  const undo = cod ? cancel : refund;
 
   switch (status) {
     case 'PAYMENT_PENDING':
       return cod
-        ? [{ label: 'Cancel Order', to: 'CANCELLED', danger: true, kind: 'transition' }]
-        : [
-            { label: 'Reconcile KHQR Payment', to: 'PAID', kind: 'reconcile' },
-            { label: 'Cancel Order', to: 'CANCELLED', danger: true, kind: 'transition' },
-          ];
-
-    case 'PAID': {
-      const actions: OrderTransitionAction[] = [
-        { label: 'Start Fulfillment', to: 'PROCESSING', kind: 'transition' },
-        { label: 'Cancel Order', to: 'CANCELLED', danger: true, kind: 'transition' },
-      ];
-      if (!cod) {
-        actions.push({ label: 'Issue Refund', to: 'REFUNDED', danger: true, kind: 'transition' });
-      }
-      return actions;
-    }
-
-    case 'PROCESSING': {
-      const actions: OrderTransitionAction[] = [
-        { label: 'Mark Ready for Pickup', to: 'READY_FOR_PICKUP', kind: 'transition' },
-        { label: 'Cancel Order', to: 'CANCELLED', danger: true, kind: 'transition' },
-      ];
-      if (!cod) {
-        actions.push({ label: 'Issue Refund', to: 'REFUNDED', danger: true, kind: 'transition' });
-      }
-      return actions;
-    }
-
-    case 'READY_FOR_PICKUP': {
-      const actions: OrderTransitionAction[] = [
-        { label: 'Dispatch Order', to: 'DISPATCHED', kind: 'transition' },
-        { label: 'Cancel Order', to: 'CANCELLED', danger: true, kind: 'transition' },
-      ];
-      if (!cod) {
-        actions.push({ label: 'Issue Refund', to: 'REFUNDED', danger: true, kind: 'transition' });
-      }
-      return actions;
-    }
-
+        ? [cancel]
+        : [{ label: 'Check payment', to: 'PAID', kind: 'reconcile' }, cancel];
+    case 'PAID':
+      return [{ label: 'Start processing', to: 'PROCESSING' }, undo];
+    case 'PROCESSING':
+      return [{ label: 'Mark ready', to: 'READY_FOR_PICKUP' }, undo];
+    case 'READY_FOR_PICKUP':
+      return [markDelivered, undo];
     case 'DISPATCHED':
-      return [{ label: 'Mark Out for Delivery', to: 'OUT_FOR_DELIVERY', kind: 'transition' }];
-
     case 'OUT_FOR_DELIVERY':
-      return [{ label: 'Confirm Delivered', to: 'DELIVERED', kind: 'transition' }];
-
+      return [markDelivered];
     case 'DELIVERED':
-      return [{ label: 'Process Return / Refund', to: 'REFUNDED', danger: true, kind: 'transition' }];
-
-    case 'CANCELLED':
-    case 'REFUNDED':
+      return [refund];
     default:
       return [];
   }

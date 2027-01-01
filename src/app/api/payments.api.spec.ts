@@ -244,7 +244,7 @@ describe('PaymentsApi', () => {
       expect(formatPaymentAmount(48.5, 'USD')).toBe('$48.50');
       expect(formatPaymentAmount(198850, 'KHR')).toBe('198,850 KHR');
       expect(formatPaymentProvider('BAKONG_KHQR')).toBe('Bakong KHQR');
-      expect(formatPaymentProvider('CASH_ON_DELIVERY')).toBe('Cash on Delivery');
+      expect(formatPaymentProvider('CASH_ON_DELIVERY')).toBe('Cash on delivery');
       expect(formatRedactedMetadata('{"ok":true}')).toBe('{\n  "ok": true\n}');
       expect(formatRedactedMetadata('plain-note')).toBe('plain-note');
       expect(formatRedactedMetadata('   ')).toBeNull();

@@ -190,6 +190,24 @@ describe('OrdersApi', () => {
     }
   });
 
+  it('markDelivered() runs the remaining steps in order and stops when one fails', async () => {
+    const tick = () => new Promise((r) => setTimeout(r));
+    const url = (segment: string) => `${environment.apiBaseUrl}/admin/orders/o1/${segment}`;
+    const ok = { statusCode: 200, message: 'ok', timestamp: 't', payload: {} };
+
+    const result = service.markDelivered({ orderId: 'o1', status: 'READY_FOR_PICKUP' });
+    const rejected = expect(result).rejects.toBeTruthy();
+    httpMock.expectOne(url('dispatch')).flush(ok);
+    await tick();
+    httpMock.expectOne(url('out-for-delivery')).flush({}, { status: 409, statusText: 'Conflict' });
+    await rejected;
+    httpMock.expectNone(url('deliver'));
+
+    const last = service.markDelivered({ orderId: 'o1', status: 'OUT_FOR_DELIVERY' });
+    httpMock.expectOne(url('deliver')).flush(ok);
+    await last;
+  });
+
   it('rejects direct transition to PAID and directs callers to reconcilePayment()', async () => {
     await expect(service.transition('ord-1001', 'PAID')).rejects.toThrow(/reconcilePayment/);
   });
@@ -255,6 +273,14 @@ describe('getAllowedOrderTransitions (COD & KHQR rules)', () => {
 
     const deliveredActions = getAllowedOrderTransitions('DELIVERED', 'CASH_ON_DELIVERY');
     expect(deliveredActions.some((a) => a.to === 'REFUNDED')).toBe(true);
+  });
+
+  it('never offers Cancel on a paid KHQR order', () => {
+    for (const status of ['PAID', 'PROCESSING', 'READY_FOR_PICKUP'] as const) {
+      const targets = getAllowedOrderTransitions(status, 'BAKONG_KHQR').map((a) => a.to);
+      expect(targets).not.toContain('CANCELLED');
+      expect(targets).toContain('REFUNDED');
+    }
   });
 
   it('offers KHQR reconciliation on PAYMENT_PENDING and pre-delivery refunds for BAKONG_KHQR orders', () => {

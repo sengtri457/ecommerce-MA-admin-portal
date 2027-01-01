@@ -18,6 +18,7 @@ const RANGE_OFFSET_DAYS: Record<AnalyticsRange, number> = {
   '7d': 6,
   '30d': 29,
   '90d': 89,
+  '365d': 364,
 };
 
 function formatIsoDateInTimezone(date: Date, timezone: string): string {

@@ -15,6 +15,7 @@ describe('OrderActionsComponent', () => {
 
   let mockApi: {
     transition: ReturnType<typeof vi.fn>;
+    markDelivered: ReturnType<typeof vi.fn>;
     reconcilePayment: ReturnType<typeof vi.fn>;
   };
   let mockConfirmDialog: {
@@ -52,6 +53,7 @@ describe('OrderActionsComponent', () => {
       transition: vi.fn().mockImplementation(async (_id: string, to: OrderStatus) =>
         createOrder(to),
       ),
+      markDelivered: vi.fn().mockImplementation(async () => createOrder('DELIVERED')),
       reconcilePayment: vi.fn().mockResolvedValue({
         paymentId: 'pay-1',
         orderId: 'ord-1001',
@@ -149,23 +151,19 @@ describe('OrderActionsComponent', () => {
     ).toBeTruthy();
   });
 
-  it('dispatches READY_FOR_PICKUP directly via POST /dispatch without any courier picker modal', async () => {
-    fixture.componentRef.setInput('order', createOrder('READY_FOR_PICKUP', 'BAKONG_KHQR'));
-    component.actionNote.set('Dispatched via express');
+  it('asks about the cash before marking a cash order delivered', async () => {
+    fixture.componentRef.setInput('order', createOrder('READY_FOR_PICKUP', 'CASH_ON_DELIVERY'));
     fixture.detectChanges();
 
-    const dispatchBtn: HTMLButtonElement | null = fixture.nativeElement.querySelector(
-      '[data-testid="order-action-DISPATCHED"]',
+    mockConfirmDialog.open.mockResolvedValueOnce(false);
+    await component.markDelivered();
+    expect(mockConfirmDialog.open).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Did you collect $48.50 in cash?' }),
     );
-    expect(dispatchBtn?.textContent).toContain('Dispatch Order');
+    expect(mockApi.markDelivered).not.toHaveBeenCalled();
 
-    await component.executeTransition('DISPATCHED');
-
-    expect(mockApi.transition).toHaveBeenCalledWith(
-      'ord-1001',
-      'DISPATCHED',
-      'Dispatched via express',
-    );
+    await component.markDelivered();
+    expect(mockApi.markDelivered).toHaveBeenCalled();
   });
 
   it('requires ConfirmDialog confirmation for Cancel and Refund and forwards optional admin note', async () => {
@@ -220,13 +218,7 @@ describe('OrderActionsComponent', () => {
     expect(mockToast.error).toHaveBeenCalled();
   });
 
-  it('shows COD settlement hint on OUT_FOR_DELIVERY and renders terminal badges with no buttons', () => {
-    fixture.componentRef.setInput('order', createOrder('OUT_FOR_DELIVERY', 'CASH_ON_DELIVERY'));
-    fixture.detectChanges();
-    expect(
-      fixture.nativeElement.querySelector('[data-testid="cod-delivery-settlement-note"]'),
-    ).toBeTruthy();
-
+  it('renders terminal badges with no buttons', () => {
     fixture.componentRef.setInput('order', createOrder('CANCELLED'));
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Order Cancelled');
