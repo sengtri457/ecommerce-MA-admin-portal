@@ -153,6 +153,11 @@ describe('AnalyticsApi', () => {
     });
   });
 
+  it('a 7d range always gives exactly 7 points', () => {
+    const { from, to } = resolveAnalyticsDateRange('7d');
+    expect(fillMissingDailySales(from, to, [])).toHaveLength(7);
+  });
+
   it('fillMissingDailySales fills gaps without mutating sparse input', () => {
     const filled = fillMissingDailySales('2026-12-10', '2026-12-12', [
       { date: '2026-12-11', paidOrderCount: 3, grossSales: 180 },

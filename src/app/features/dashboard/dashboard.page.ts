@@ -106,7 +106,7 @@ import { TopProductsComponent } from './top-products.component';
       <!-- Stat Cards Grid -->
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
         <app-stat-card
-          title="Gross Paid Revenue"
+          title="Paid Revenue (All Time)"
           [value]="formattedGrossRevenue()"
           [subtext]="revenueSubtext()"
           icon="currency"
@@ -122,10 +122,10 @@ import { TopProductsComponent } from './top-products.component';
         />
 
         <app-stat-card
-          title="Total Users"
-          [value]="summaryQuery.data()?.totalUsers ?? 0"
-          [subtext]="usersSubtext()"
-          icon="users"
+          title="Awaiting Payment"
+          [value]="summaryQuery.data()?.paymentPendingOrders ?? 0"
+          [subtext]="refundsSubtext()"
+          icon="currency"
           [loading]="summaryQuery.isLoading()"
         />
 
@@ -177,10 +177,10 @@ export class DashboardPage {
   protected readonly ordersSubtext = computed(() => {
     const s = this.summaryQuery.data();
     if (!s) return '';
-    return `Pending payment: ${s.paymentPendingOrders} • Cancelled: ${s.cancelledOrders}`;
+    return `Cancelled: ${s.cancelledOrders} • Refunded: ${s.refundedOrders}`;
   });
 
-  protected readonly usersSubtext = computed(() => {
+  protected readonly refundsSubtext = computed(() => {
     const s = this.summaryQuery.data();
     if (!s) return '';
     return `Pending refunds: ${s.pendingRefundRequests} • Approved: ${s.approvedRefundRequests}`;
