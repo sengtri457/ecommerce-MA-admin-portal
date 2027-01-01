@@ -5,6 +5,7 @@ import { BehaviorSubject } from 'rxjs';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { AnalyticsApi } from '../../api/analytics.api';
 import { OrdersApi } from '../../api/orders.api';
+import { PaymentsApi } from '../../api/payments.api';
 import { AdminSalesAnalytics } from '../../models/analytics';
 import { OrderDetail, OrderSummary } from '../../models/order';
 import { OrdersPage } from './orders.page';
@@ -128,6 +129,7 @@ describe('OrdersPage', () => {
           }),
         ),
         { provide: OrdersApi, useValue: mockOrdersApi },
+        { provide: PaymentsApi, useValue: { get: vi.fn().mockResolvedValue(null) } },
         { provide: AnalyticsApi, useValue: mockAnalyticsApi },
         {
           provide: ActivatedRoute,

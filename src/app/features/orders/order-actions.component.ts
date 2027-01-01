@@ -158,8 +158,10 @@ export class OrderActionsComponent {
   private readonly toast = inject(ToastService);
 
   readonly order = input.required<OrderDetail>();
+  /** `null` until the customer starts a payment; there is nothing to check before that. */
+  readonly payment = input<AdminPaymentDetail | null>(null);
   readonly orderUpdated = output<OrderDetail>();
-  readonly reconciled = output<AdminPaymentDetail>();
+
 
   readonly actionNote = signal<string>('');
   readonly actionError = signal<string | null>(null);
@@ -174,7 +176,9 @@ export class OrderActionsComponent {
   });
 
   protected readonly allowedTransitions = computed<OrderTransitionAction[]>(() =>
-    getAllowedOrderTransitions(this.order().status, this.order().paymentMethod),
+    getAllowedOrderTransitions(this.order().status, this.order().paymentMethod).filter(
+      (a) => a.kind !== 'reconcile' || this.payment() !== null,
+    ),
   );
 
   protected readonly hasTransitionActions = computed<boolean>(() =>
@@ -206,27 +210,20 @@ export class OrderActionsComponent {
     mutationFn: (orderId: string) => this.api.reconcilePayment(orderId),
     onSuccess: (payment) => {
       this.actionError.set(null);
-      this.invalidateOrderCaches(payment.orderId);
-      this.reconciled.emit(payment);
-      if (payment.orderStatus === 'PAID' || payment.paymentStatus === 'PAID') {
-        this.toast.success(
-          `Payment reconciled for Order #${payment.orderNumber}. Order is now PAID.`,
-        );
+      if (payment.paymentStatus === 'PAID') {
+        this.toast.success('Payment confirmed');
+      } else if (payment.paymentStatus === 'PENDING') {
+        this.toast.info('No payment found yet');
       } else {
-        this.toast.info(
-          `Reconciliation completed: payment is ${payment.paymentStatus}, order status is ${payment.orderStatus}.`,
-        );
+        this.toast.info(`Payment is ${payment.paymentStatus}`);
       }
     },
     onError: (err: unknown) => {
-      const apiErr = normalizeApiError(err);
-      const message =
-        apiErr.status === 503
-          ? 'Bakong KHQR reconciliation is currently unavailable on the backend (503). Verify BAKONG_API_TOKEN configuration.'
-          : apiErr.message;
+      const { message } = normalizeApiError(err);
       this.actionError.set(message);
       this.toast.error(message);
     },
+    onSettled: (_payment, _err, orderId) => this.invalidateOrderCaches(orderId),
   }));
 
   protected readonly isBusy = computed(
@@ -308,6 +305,7 @@ export class OrderActionsComponent {
   private invalidateOrderCaches(orderId: string): void {
     void this.qc.invalidateQueries({ queryKey: ['orders'] });
     void this.qc.invalidateQueries({ queryKey: ['orders', orderId] });
+    void this.qc.invalidateQueries({ queryKey: ['admin', 'payments'] });
     void this.qc.invalidateQueries({ queryKey: ['admin', 'orders', 'recent'] });
     void this.qc.invalidateQueries({ queryKey: ['admin', 'analytics'] });
   }

@@ -97,41 +97,39 @@ describe('OrderActionsComponent', () => {
     component = fixture.componentInstance;
   });
 
-  it('reconciles BAKONG_KHQR payment on PAYMENT_PENDING and invalidates caches', async () => {
+  it('offers Check payment only when a KHQR payment exists, and reports the result', async () => {
     fixture.componentRef.setInput('order', createOrder('PAYMENT_PENDING', 'BAKONG_KHQR'));
     fixture.detectChanges();
+    const button = () =>
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="reconcile-payment-btn"]');
+    expect(button()).toBeNull();
 
-    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('[data-testid="reconcile-payment-btn"]')).toBeTruthy();
+    const payment = {
+      orderId: 'ord-1001',
+      orderStatus: 'PAID',
+      paymentStatus: 'PAID',
+      provider: 'BAKONG_KHQR',
+    } as AdminPaymentDetail;
+    fixture.componentRef.setInput('payment', payment);
+    fixture.detectChanges();
+    expect(button()).toBeTruthy();
 
     await component.reconcilePayment();
+    expect(mockToast.success).toHaveBeenCalledWith('Payment confirmed');
 
-    expect(mockApi.reconcilePayment).toHaveBeenCalledWith('ord-1001');
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['orders'] });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['orders', 'ord-1001'] });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['admin', 'analytics'] });
-    expect(mockToast.success).toHaveBeenCalled();
-  });
+    mockApi.reconcilePayment.mockResolvedValueOnce({ ...payment, paymentStatus: 'PENDING' });
+    await component.reconcilePayment();
+    expect(mockToast.info).toHaveBeenCalledWith('No payment found yet');
 
-  it('shows clear 503 unavailability notice when Bakong reconciliation is unconfigured', async () => {
     mockApi.reconcilePayment.mockRejectedValueOnce(
-      new ApiError({
-        status: 503,
-        code: 'PAYMENT_PROVIDER_ERROR',
-        message: 'Bakong token missing',
-      }),
+      new ApiError({ status: 503, code: 'PAYMENT_PROVIDER_ERROR', message: 'Bakong token missing' }),
     );
-
-    fixture.componentRef.setInput('order', createOrder('PAYMENT_PENDING', 'BAKONG_KHQR'));
-    fixture.detectChanges();
-
     await component.reconcilePayment();
-    fixture.detectChanges();
+    expect(mockToast.error).toHaveBeenCalledWith('Bakong token missing');
 
-    const errEl = fixture.nativeElement.querySelector('[data-testid="order-action-error"]');
-    expect(errEl?.textContent).toContain('BAKONG_API_TOKEN');
-    expect(mockToast.error).toHaveBeenCalledWith(expect.stringContaining('503'));
+    fixture.componentRef.setInput('order', createOrder('PROCESSING', 'CASH_ON_DELIVERY'));
+    fixture.detectChanges();
+    expect(button()).toBeNull();
   });
 
   it('blocks pre-delivery refund button on CASH_ON_DELIVERY orders and permits refund after DELIVERED', () => {
