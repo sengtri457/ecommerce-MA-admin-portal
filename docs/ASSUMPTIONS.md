@@ -183,7 +183,7 @@ These follow the backend `development` branch. They have not yet been checked ag
 - **Promotions** are read from either `active` or `isActive`. The backend most likely sends `active`.
 - **Settings** has no API key or webhook tabs, because the backend has no endpoints for them.
 - **Home banners** link to a department or to nothing. The mobile app opens no other link.
-- **Categories** are loaded from several public catalog endpoints until the backend adds `/admin/taxonomy/tree` (backend issue #51).
+- **Categories** are loaded from `/admin/taxonomy/tree`. The backend must include that endpoint (backend issue #51) before this version is deployed.
 - **Deleted shoppers** keep an address ending in `@deleted.invalid`. The portal shows "Deleted account" and hides their role and status controls.
 - **Google sign-in** uses PKCE and returns to `/auth/callback`. Only `ROLE_ADMIN` accounts get in.
 - **Mock data** stays on in development until the Supabase values are supplied (issue #19). The mock layer and the unused courier code stay until the repo owner approves removing them (issue #31).

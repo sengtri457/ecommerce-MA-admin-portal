@@ -1637,8 +1637,17 @@ export const mockInterceptor: HttpInterceptorFn = (req, next) => {
   }
 
   if (method === 'GET' && path === '/admin/taxonomy/tree') {
-    const tree = mockDb.getTaxonomyTree();
-    return of(new HttpResponse({ status: 200, body: tree })).pipe(delay(150));
+    return of(
+      new HttpResponse({
+        status: 200,
+        body: {
+          statusCode: 200,
+          message: 'Taxonomy tree retrieved successfully',
+          timestamp: new Date().toISOString(),
+          payload: mockDb.getTaxonomyTree(),
+        },
+      }),
+    ).pipe(delay(150));
   }
 
   if (method === 'POST' && path === '/admin/taxonomy/categories') {

@@ -16,9 +16,6 @@ import {
   SubcategoryRequest,
   SubcategoryResponseDto,
 } from '../models/taxonomy';
-import { mapWithConcurrency } from '../shared/utils/concurrency';
-
-const TREE_CONCURRENCY_LIMIT = 4;
 
 function toAbortablePromise<T>(obs$: Observable<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) {
@@ -50,93 +47,40 @@ export class TaxonomyApi {
     return unwrapSuccessResponse<DepartmentResponseDto[]>(res);
   }
 
-  async getCategoriesByDepartment(
-    departmentId: string,
-    signal?: AbortSignal,
-  ): Promise<CategoryResponseDto[]> {
-    const res = await toAbortablePromise(
-      this.http.get<BackendSuccessResponse<CategoryResponseDto[]>>(
-        `${this.catalogBaseUrl}/departments/${departmentId}/categories`,
-      ),
-      signal,
-    );
-    return unwrapSuccessResponse<CategoryResponseDto[]>(res);
-  }
+  // --- Admin Verified Reads ---
 
-  async getCategory(categoryId: string, signal?: AbortSignal): Promise<CategoryResponseDto> {
-    const res = await toAbortablePromise(
-      this.http.get<BackendSuccessResponse<CategoryResponseDto>>(
-        `${this.catalogBaseUrl}/categories/${categoryId}`,
-      ),
-      signal,
-    );
-    return unwrapSuccessResponse<CategoryResponseDto>(res);
-  }
-
-  async getSubcategoriesByCategory(
-    categoryId: string,
-    signal?: AbortSignal,
-  ): Promise<SubcategoryResponseDto[]> {
-    const res = await toAbortablePromise(
-      this.http.get<BackendSuccessResponse<SubcategoryResponseDto[]>>(
-        `${this.catalogBaseUrl}/categories/${categoryId}/subcategories`,
-      ),
-      signal,
-    );
-    return unwrapSuccessResponse<SubcategoryResponseDto[]>(res);
-  }
-
-  /**
-   * Composes the 3-tier taxonomy tree client-side from verified public catalog endpoints,
-   * stitching parent `departmentId` and `categoryId` onto categories and subcategories.
-   */
+  /** Loads the whole tree and fills in the parent ids the backend leaves out. */
   async getTree(signal?: AbortSignal): Promise<Department[]> {
-    const departments = await this.getDepartments(signal);
-
-    return mapWithConcurrency(
-      departments,
-      TREE_CONCURRENCY_LIMIT,
-      async (dept, _idx, abortSignal) => {
-        const rawCategories = await this.getCategoriesByDepartment(dept.id, abortSignal);
-
-        const categories = await mapWithConcurrency(
-          rawCategories,
-          TREE_CONCURRENCY_LIMIT,
-          async (cat, _cIdx, subSignal): Promise<Category> => {
-            const rawSubs = await this.getSubcategoriesByCategory(cat.id, subSignal);
-            const subcategories: Subcategory[] = rawSubs.map((sub) => ({
-              id: sub.id,
-              categoryId: cat.id,
-              slug: sub.slug,
-              name: sub.name,
-              iconUrl: sub.iconUrl ?? null,
-            }));
-
-            return {
-              id: cat.id,
-              departmentId: dept.id,
-              slug: cat.slug,
-              name: cat.name,
-              imageUrl: cat.imageUrl ?? null,
-              iconUrl: cat.iconUrl ?? null,
-              displayOrder: cat.displayOrder ?? null,
-              subcategories,
-            };
-          },
-          abortSignal,
-        );
-
-        return {
-          id: dept.id,
-          slug: dept.slug,
-          name: dept.name,
-          iconUrl: dept.iconUrl ?? null,
-          displayOrder: dept.displayOrder ?? null,
-          categories,
-        };
-      },
+    const res = await toAbortablePromise(
+      this.http.get<BackendSuccessResponse<DepartmentResponseDto[]>>(
+        `${this.adminBaseUrl}/taxonomy/tree`,
+      ),
       signal,
     );
+
+    return unwrapSuccessResponse<DepartmentResponseDto[]>(res).map((dept) => ({
+      id: dept.id,
+      slug: dept.slug,
+      name: dept.name,
+      iconUrl: dept.iconUrl ?? null,
+      displayOrder: dept.displayOrder ?? null,
+      categories: (dept.categories ?? []).map((cat) => ({
+        id: cat.id,
+        departmentId: dept.id,
+        slug: cat.slug,
+        name: cat.name,
+        imageUrl: cat.imageUrl ?? null,
+        iconUrl: cat.iconUrl ?? null,
+        displayOrder: cat.displayOrder ?? null,
+        subcategories: (cat.subcategories ?? []).map((sub) => ({
+          id: sub.id,
+          categoryId: cat.id,
+          slug: sub.slug,
+          name: sub.name,
+          iconUrl: sub.iconUrl ?? null,
+        })),
+      })),
+    }));
   }
 
   // --- Admin Verified Department CRUD & Reorder ---

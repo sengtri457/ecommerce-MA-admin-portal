@@ -29,37 +29,30 @@ describe('TaxonomyApi', () => {
     httpMock.verify();
   });
 
-  it('getTree() composes 3-tier hierarchy from public /catalog endpoints and stitches parent FKs', async () => {
+  it('getTree() unwraps /admin/taxonomy/tree and fills in parent ids', async () => {
     const treePromise = api.getTree();
 
-    const deptReq = httpMock.expectOne(`${environment.apiBaseUrl}/catalog/departments`);
-    expect(deptReq.request.method).toBe('GET');
-    deptReq.flush(
-      wrap([{ id: 'dept-1', slug: 'women', name: 'Women', iconUrl: null, displayOrder: 1 }]),
-    );
-
-    await Promise.resolve();
-    await Promise.resolve();
-
-    const catReq = httpMock.expectOne(
-      `${environment.apiBaseUrl}/catalog/departments/dept-1/categories`,
-    );
-    expect(catReq.request.method).toBe('GET');
-    catReq.flush(
+    httpMock.expectOne(`${environment.apiBaseUrl}/admin/taxonomy/tree`).flush(
       wrap([
-        { id: 'cat-1', slug: 'clothing', name: 'Clothing', imageUrl: null, iconUrl: null, displayOrder: 1 },
+        {
+          id: 'dept-1',
+          slug: 'women',
+          name: 'Women',
+          iconUrl: null,
+          displayOrder: 1,
+          categories: [
+            {
+              id: 'cat-1',
+              slug: 'clothing',
+              name: 'Clothing',
+              imageUrl: null,
+              iconUrl: null,
+              displayOrder: 1,
+              subcategories: [{ id: 'sub-1', slug: 'tops', name: 'Tops', iconUrl: null }],
+            },
+          ],
+        },
       ]),
-    );
-
-    await Promise.resolve();
-    await Promise.resolve();
-
-    const subReq = httpMock.expectOne(
-      `${environment.apiBaseUrl}/catalog/categories/cat-1/subcategories`,
-    );
-    expect(subReq.request.method).toBe('GET');
-    subReq.flush(
-      wrap([{ id: 'sub-1', slug: 'tops', name: 'Tops', iconUrl: null }]),
     );
 
     const tree = await treePromise;
