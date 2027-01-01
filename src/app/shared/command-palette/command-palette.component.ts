@@ -11,7 +11,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { FEATURE_FLAGS, FeatureFlags } from '../../core/config/feature-flags';
+
 import { CommandPaletteService } from './command-palette.service';
 
 export interface CommandItem {
@@ -23,7 +23,7 @@ export interface CommandItem {
   path?: string;
   action?: () => void;
   icon: string;
-  featureFlag?: keyof FeatureFlags;
+
 }
 
 @Component({
@@ -101,7 +101,7 @@ export interface CommandItem {
                         @case ('product') { <span>🏷️</span> }
                         @case ('category') { <span>📁</span> }
                         @case ('inventory') { <span>📊</span> }
-                        @case ('dispatch') { <span>🚚</span> }
+
                         @case ('users') { <span>👥</span> }
                         @case ('discount') { <span>🎟️</span> }
                         @case ('banners') { <span>🖼️</span> }
@@ -159,7 +159,7 @@ export interface CommandItem {
 export class CommandPaletteComponent {
   readonly paletteService = inject(CommandPaletteService);
   private readonly router = inject(Router);
-  private readonly flags = inject(FEATURE_FLAGS);
+
 
   private readonly searchInputRef = viewChild<ElementRef<HTMLInputElement>>('searchInput');
 
@@ -168,15 +168,13 @@ export class CommandPaletteComponent {
 
   private readonly commands: CommandItem[] = [
     // Navigation
-    { id: 'nav-dashboard', category: 'Navigation', label: 'Dashboard Overview', description: 'Store analytics, MTD revenue & metrics', path: '/dashboard', icon: 'nav' },
+    { id: 'nav-dashboard', category: 'Navigation', label: 'Dashboard Overview', description: 'Revenue, orders and stock alerts', path: '/dashboard', icon: 'nav' },
     { id: 'nav-orders', category: 'Navigation', label: 'Orders Pipeline', description: '9-state order fulfillment and tracking', path: '/orders', icon: 'orders' },
     { id: 'nav-payments', category: 'Navigation', label: 'Payments Ledger', description: 'Bakong KHQR payment records and reconciliation', path: '/payments', icon: 'payments' },
     { id: 'nav-refunds', category: 'Navigation', label: 'Refunds Queue', description: 'Approve, reject, and settle customer refund payouts', path: '/refunds', icon: 'refunds' },
     { id: 'nav-products', category: 'Navigation', label: 'Products & Variants Matrix', description: 'SKU pricing, colors, and stock', path: '/products', icon: 'product' },
     { id: 'nav-categories', category: 'Navigation', label: 'Product Categories & Taxonomy', description: 'Departments, categories, and subcategories', path: '/categories', icon: 'category' },
     { id: 'nav-inventory', category: 'Navigation', label: 'Inventory & Stock Radar', description: 'Live stock quantities and out-of-stock alerts', path: '/inventory', icon: 'inventory' },
-    { id: 'nav-dispatch', category: 'Navigation', label: 'Dispatch Map', description: 'Live courier telemetry and routing', path: '/dispatch', icon: 'dispatch', featureFlag: 'dispatchMapEnabled' },
-    { id: 'nav-couriers', category: 'Navigation', label: 'Couriers Fleet', description: 'Active driver shifts and vehicles', path: '/couriers', icon: 'dispatch', featureFlag: 'couriersEnabled' },
     { id: 'nav-customers', category: 'Navigation', label: 'Customers Directory', description: 'User profiles, roles, account status, and order history', path: '/customers', icon: 'users' },
     { id: 'nav-promotions', category: 'Navigation', label: 'Promotions & Coupons', description: 'Discount codes and active campaigns', path: '/promotions', icon: 'discount' },
     { id: 'nav-banners', category: 'Navigation', label: 'Storefront Banners', description: 'Homepage hero banners, schedules, and carousel order', path: '/banners', icon: 'banners' },
@@ -191,12 +189,10 @@ export class CommandPaletteComponent {
   ];
 
   readonly filteredItems = computed<CommandItem[]>(() => {
-    const enabledCommands = this.commands.filter(
-      (c) => !c.featureFlag || this.flags[c.featureFlag],
-    );
+
     const q = this.query().toLowerCase().trim();
-    if (!q) return enabledCommands;
-    return enabledCommands.filter(
+    if (!q) return this.commands;
+    return this.commands.filter(
       (c) =>
         c.label.toLowerCase().includes(q) ||
         c.category.toLowerCase().includes(q) ||

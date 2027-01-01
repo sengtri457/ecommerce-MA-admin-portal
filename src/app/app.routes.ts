@@ -56,14 +56,8 @@ export const routes: Routes = [
         path: 'refunds',
         loadComponent: () => import('./features/refunds/refunds.page').then((m) => m.RefundsPage),
       },
-      {
-        path: 'dispatch',
-        loadComponent: () => import('./features/dispatch/dispatch-map.page').then((m) => m.DispatchMapPage),
-      },
-      {
-        path: 'couriers',
-        loadComponent: () => import('./features/couriers/couriers.page').then((m) => m.CouriersPage),
-      },
+      { path: 'dispatch', redirectTo: 'dashboard' },
+      { path: 'couriers', redirectTo: 'dashboard' },
       {
         path: 'customers',
         loadComponent: () => import('./features/customers/customers.page').then((m) => m.CustomersPage),

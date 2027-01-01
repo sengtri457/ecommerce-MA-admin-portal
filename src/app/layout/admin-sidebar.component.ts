@@ -1,13 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { AuthService } from '../core/auth/auth.service';
-import { FEATURE_FLAGS, FeatureFlags } from '../core/config/feature-flags';
+
 
 interface NavItem {
   label: string;
   path: string;
-  icon: 'dashboard' | 'fleet' | 'stock' | 'category' | 'inventory' | 'orders' | 'payments' | 'refunds' | 'couriers' | 'clients' | 'discount' | 'banners' | 'reviews' | 'settings';
-  featureFlag?: keyof FeatureFlags;
+  icon: 'dashboard' | 'stock' | 'category' | 'inventory' | 'orders' | 'payments' | 'refunds' | 'clients' | 'discount' | 'banners' | 'reviews' | 'settings';
+
 }
 
 interface NavGroup {
@@ -88,7 +88,7 @@ interface NavGroup {
 
       <!-- Navigation List -->
       <nav class="flex-1 px-3 py-4 space-y-5 overflow-y-auto overflow-x-hidden">
-        @for (group of visibleNavGroups(); track group.title) {
+        @for (group of navGroups; track group.title) {
           <div>
             @if (!isCollapsed()) {
               <div class="px-3 pb-2 text-[10px] font-bold text-neutral-500 uppercase tracking-widest truncate">
@@ -149,16 +149,6 @@ interface NavGroup {
                         @case ('refunds') {
                           <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
-                          </svg>
-                        }
-                        @case ('fleet') {
-                          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
-                          </svg>
-                        }
-                        @case ('couriers') {
-                          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
                           </svg>
                         }
                         @case ('clients') {
@@ -236,7 +226,7 @@ interface NavGroup {
 })
 export class AdminSidebarComponent {
   private readonly auth = inject(AuthService, { optional: true });
-  private readonly flags = inject(FEATURE_FLAGS);
+
 
   readonly isOpen = input(false);
   readonly isCollapsed = input(false);
@@ -277,7 +267,7 @@ export class AdminSidebarComponent {
     return name.slice(0, 2).toUpperCase() || 'AD';
   });
 
-  private readonly navGroups: NavGroup[] = [
+  protected readonly navGroups: readonly NavGroup[] = [
     {
       title: 'Overview',
       items: [
@@ -298,8 +288,7 @@ export class AdminSidebarComponent {
         { label: 'Orders Pipeline', path: '/orders', icon: 'orders' },
         { label: 'Payments Ledger', path: '/payments', icon: 'payments' },
         { label: 'Refunds Queue', path: '/refunds', icon: 'refunds' },
-        { label: 'Dispatch Map', path: '/dispatch', icon: 'fleet', featureFlag: 'dispatchMapEnabled' },
-        { label: 'Couriers Fleet', path: '/couriers', icon: 'couriers', featureFlag: 'couriersEnabled' },
+
       ],
     },
     {
@@ -319,12 +308,5 @@ export class AdminSidebarComponent {
     },
   ];
 
-  protected readonly visibleNavGroups = computed<NavGroup[]>(() =>
-    this.navGroups
-      .map((group) => ({
-        ...group,
-        items: group.items.filter((item) => !item.featureFlag || this.flags[item.featureFlag]),
-      }))
-      .filter((group) => group.items.length > 0),
-  );
+
 }
