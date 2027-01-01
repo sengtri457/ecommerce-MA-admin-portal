@@ -294,8 +294,10 @@ describe('RefundsPage', () => {
     expect(mockConfirmDialog.open).toHaveBeenCalledTimes(1);
     expect(mockRefundsApi.complete).toHaveBeenCalledWith('ref-1001', {
       payoutReference: 'ABA-TX-9901',
-      restockInventory: true,
     });
+    expect(mockConfirmDialog.open).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining('It does not send money') }),
+    );
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['orders'] });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['admin', 'analytics'] });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['admin', 'inventory'] });
