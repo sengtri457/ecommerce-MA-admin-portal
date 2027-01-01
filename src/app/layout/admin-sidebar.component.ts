@@ -37,10 +37,10 @@ interface NavGroup {
       >
         <div class="flex items-center gap-3 overflow-hidden">
           <div
-            class="w-10 h-10 rounded-xl bg-black border border-white/15 text-white font-bold flex items-center justify-center text-xs tracking-widest shadow-inner shrink-0"
+            class="w-10 h-10 rounded-xl bg-white flex items-center justify-center p-1.5 shrink-0"
             title="ClothesDev"
           >
-            CD
+            <img src="images/logo_mark.png" alt="ClothesDev" class="w-full h-auto" />
           </div>
           @if (!isCollapsed()) {
             <div class="min-w-0 transition-opacity duration-200">

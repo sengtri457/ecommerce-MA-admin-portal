@@ -1,15 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import {
-  FormControl,
-  FormGroup,
-  FormsModule,
-  ReactiveFormsModule,
-  Validators,
-} from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from './auth.service';
-import { environment } from '../../../environments/environment';
 
 /** Messages for `/login?error=...`, set by the admin guard and the Google callback. */
 const LOGIN_ERRORS: Record<string, string> = {
@@ -21,15 +14,13 @@ const LOGIN_ERRORS: Record<string, string> = {
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [FormsModule, ReactiveFormsModule],
+  imports: [ReactiveFormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="min-h-screen flex items-center justify-center bg-neutral-100 p-4">
       <div class="w-full max-w-md bg-white border border-neutral-200 rounded-xl shadow-sm p-8">
         <div class="mb-6 text-center">
-          <div class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-neutral-900 text-white font-bold text-xl mb-3">
-            CD
-          </div>
+          <img src="images/logo_mark.png" alt="ClothesDev" class="h-16 w-auto mx-auto mb-4" />
           <h1 class="text-2xl font-bold tracking-tight text-neutral-900">Admin Portal</h1>
           <p class="text-sm text-neutral-500 mt-1">Sign in with your administrator credentials</p>
         </div>
@@ -79,73 +70,15 @@ const LOGIN_ERRORS: Record<string, string> = {
           </button>
         </form>
 
-        <!-- Mock mode has no Supabase project to redirect to. -->
-        @if (!isMockMode) {
-          <button
-            type="button"
-            (click)="onGoogleLogin()"
-            [disabled]="loading()"
-            class="w-full mt-3 py-2.5 px-4 bg-white hover:bg-neutral-50 border border-neutral-300 disabled:opacity-50 text-neutral-900 font-medium rounded-lg text-sm transition-colors cursor-pointer disabled:cursor-not-allowed"
-            data-testid="google-login-btn"
-          >
-            Continue with Google
-          </button>
-        }
-
-        @if (isMockMode) {
-          <div class="mt-6 pt-5 border-t border-neutral-200 space-y-4">
-            <div class="text-center space-y-2">
-              <button
-                type="button"
-                (click)="onDemoLogin()"
-                [disabled]="loading()"
-                class="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold rounded-lg text-sm transition-colors cursor-pointer shadow-xs"
-                data-testid="demo-login-btn"
-              >
-                One-Click Demo Admin Login &rarr;
-              </button>
-              <p class="text-xs text-neutral-500">
-                Mock mode active: uses local in-memory store.
-              </p>
-            </div>
-
-            <!-- Dev-only live backend token tester (never rendered in production) -->
-            <div class="pt-4 border-t border-dashed border-neutral-200 space-y-2.5">
-              <label
-                for="dev-bearer-token"
-                class="block text-xs font-semibold text-neutral-700"
-              >
-                Live Backend Test Token (Dev Only)
-              </label>
-              <textarea
-                id="dev-bearer-token"
-                rows="3"
-                [ngModel]="devToken()"
-                (ngModelChange)="devToken.set($event)"
-                [ngModelOptions]="{ standalone: true }"
-                placeholder="Paste your Supabase Bearer JWT here to load real backend data on Dashboard & Categories..."
-                class="w-full px-3 py-2 border border-neutral-300 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#944434]"
-                data-testid="dev-bearer-token-input"
-              ></textarea>
-              <button
-                type="button"
-                (click)="onDevTokenLogin()"
-                [disabled]="loading() || !devToken().trim()"
-                class="w-full py-2 px-4 bg-[#944434] hover:bg-[#7E3729] disabled:bg-neutral-300 text-white font-semibold rounded-lg text-xs transition-colors cursor-pointer disabled:cursor-not-allowed shadow-xs"
-                data-testid="dev-token-login-btn"
-              >
-                @if (loading()) {
-                  Verifying token with backend...
-                } @else {
-                  Connect Live Backend with Token &rarr;
-                }
-              </button>
-              <p class="text-[11px] text-neutral-400 leading-relaxed">
-                Stored only in browser sessionStorage (cleared on sign-out or tab close). Calls real backend for Auth, Dashboard, Recent Orders &amp; Categories.
-              </p>
-            </div>
-          </div>
-        }
+        <button
+          type="button"
+          (click)="onGoogleLogin()"
+          [disabled]="loading()"
+          class="w-full mt-3 py-2.5 px-4 bg-white hover:bg-neutral-50 border border-neutral-300 disabled:opacity-50 text-neutral-900 font-medium rounded-lg text-sm transition-colors cursor-pointer disabled:cursor-not-allowed"
+          data-testid="google-login-btn"
+        >
+          Continue with Google
+        </button>
       </div>
     </div>
   `,
@@ -155,10 +88,8 @@ export class LoginPage {
   private readonly router = inject(Router);
   private readonly queryParams = toSignal(inject(ActivatedRoute).queryParamMap);
 
-  protected readonly isMockMode = environment.useMockData && !environment.production;
   protected readonly loading = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
-  protected readonly devToken = signal('');
   protected readonly displayedError = computed(
     () =>
       this.errorMessage() ??
@@ -178,12 +109,6 @@ export class LoginPage {
     }),
   });
 
-  async onDemoLogin(): Promise<void> {
-    if (!this.isMockMode || this.loading()) return;
-    this.auth.signInAsDemoAdmin();
-    await this.router.navigate(['/dashboard']);
-  }
-
   async onGoogleLogin(): Promise<void> {
     if (this.loading()) return;
     this.loading.set(true);
@@ -197,38 +122,8 @@ export class LoginPage {
     }
   }
 
-  async onDevTokenLogin(): Promise<void> {
-    if (!this.isMockMode || this.loading() || !this.devToken().trim()) return;
-
-    this.loading.set(true);
-    this.errorMessage.set(null);
-
-    try {
-      const profile = await this.auth.signInWithDevToken(this.devToken());
-      if (this.auth.isAdmin()) {
-        await this.router.navigate(['/dashboard']);
-      } else if (profile) {
-        await this.router.navigate(['/unauthorized']);
-      } else {
-        this.errorMessage.set(
-          this.auth.profileError()?.message ??
-            'Token verification failed. Check that the JWT is valid, not expired, and your backend is running.',
-        );
-      }
-    } catch (err: unknown) {
-      this.errorMessage.set(err instanceof Error ? err.message : 'Token verification failed.');
-    } finally {
-      this.loading.set(false);
-    }
-  }
-
   async onSubmit(): Promise<void> {
     if (this.loading() || this.loginForm.invalid) return;
-
-    if (this.isMockMode && this.devToken().trim()) {
-      await this.onDevTokenLogin();
-      return;
-    }
 
     this.loading.set(true);
     this.errorMessage.set(null);
@@ -236,12 +131,6 @@ export class LoginPage {
     const { email, password } = this.loginForm.getRawValue();
 
     try {
-      if (this.isMockMode) {
-        this.auth.signInAsDemoAdmin();
-        await this.router.navigate(['/dashboard']);
-        return;
-      }
-
       const { data, error } = await this.auth.signInWithPassword(email, password);
       if (error) {
         this.errorMessage.set(error.message);

@@ -57,18 +57,4 @@ describe('AuthTokenProvider', () => {
     expect(provider.accessToken()).toBeNull();
   });
 
-  it('stores dev live token in sessionStorage and clears it on clearAccessToken', async () => {
-    provider.setDevLiveToken('Bearer dev-jwt-abc');
-
-    expect(provider.isDevLiveMode()).toBe(true);
-    expect(provider.accessToken()).toBe('dev-jwt-abc');
-    expect(provider.getStoredDevLiveToken()).toBe('dev-jwt-abc');
-    expect(await provider.getAccessToken()).toBe('dev-jwt-abc');
-
-    provider.clearAccessToken();
-
-    expect(provider.isDevLiveMode()).toBe(false);
-    expect(provider.accessToken()).toBeNull();
-    expect(provider.getStoredDevLiveToken()).toBeNull();
-  });
 });

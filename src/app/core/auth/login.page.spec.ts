@@ -18,8 +18,6 @@ describe('LoginPage', () => {
   let authMock: {
     profileError: ReturnType<typeof profileErrorSignal.asReadonly>;
     isAdmin: ReturnType<typeof isAdminSignal.asReadonly>;
-    signInAsDemoAdmin: ReturnType<typeof vi.fn>;
-    signInWithDevToken: ReturnType<typeof vi.fn>;
     signInWithPassword: ReturnType<typeof vi.fn>;
     loadBackendProfile: ReturnType<typeof vi.fn>;
   };
@@ -34,8 +32,6 @@ describe('LoginPage', () => {
     authMock = {
       profileError: profileErrorSignal.asReadonly(),
       isAdmin: isAdminSignal.asReadonly(),
-      signInAsDemoAdmin: vi.fn(),
-      signInWithDevToken: vi.fn().mockResolvedValue(null),
       signInWithPassword: vi.fn(),
       loadBackendProfile: vi.fn().mockResolvedValue(null),
     };
@@ -74,7 +70,6 @@ describe('LoginPage', () => {
   it('starts empty, and after sign-in lets the guard decide', async () => {
     expect((component as any).loginForm.getRawValue()).toEqual({ email: '', password: '' });
 
-    (component as any).isMockMode = false;
     (component as any).loginForm.setValue({ email: 'admin@example.com', password: 'secret-password' });
     authMock.signInWithPassword.mockResolvedValue({
       data: { session: { user: { id: 'admin-1' } } },
@@ -96,18 +91,10 @@ describe('LoginPage', () => {
     ).toContain('Cannot reach the API. Please try again.');
   });
 
-  it('connects to live backend in dev mock mode when user pastes a Bearer JWT', async () => {
-    (component as any).isMockMode = true;
-    (component as any).devToken.set('eyJ.test.jwt');
-
-    authMock.signInWithDevToken.mockImplementation(async () => {
-      isAdminSignal.set(true);
-      return { id: 'admin-uuid', role: 'ROLE_ADMIN', active: true };
-    });
-
-    await component.onDevTokenLogin();
-
-    expect(authMock.signInWithDevToken).toHaveBeenCalledWith('eyJ.test.jwt');
-    expect(navigateSpy).toHaveBeenCalledWith(['/dashboard']);
+  it('offers only real sign-in methods', () => {
+    const labels = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('button')).map((b) =>
+      b.textContent?.trim(),
+    );
+    expect(labels).toEqual(['Sign In', 'Continue with Google']);
   });
 });

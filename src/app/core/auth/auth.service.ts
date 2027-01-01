@@ -79,12 +79,6 @@ export class AuthService {
     }
 
     if (environment.useMockData && !environment.production) {
-      const storedDevToken = this.tokenProvider.getStoredDevLiveToken();
-      if (storedDevToken) {
-        await this.signInWithDevToken(storedDevToken);
-        return;
-      }
-
       if (
         typeof localStorage !== 'undefined' &&
         localStorage.getItem('ma_mock_session') === 'true'
@@ -96,15 +90,8 @@ export class AuthService {
 
   private handleAuthStateChange(event: AuthChangeEvent, session: Session | null): void {
     if (!session) {
-      // Supabase emits INITIAL_SESSION(null) when no cloud session exists; preserve active or stored
-      // demo/dev-token sessions during cold boot so page reloads never wipe sessionStorage.
-      if (
-        event === 'INITIAL_SESSION' &&
-        environment.useMockData &&
-        (this.isMockDemoSession() ||
-          this.tokenProvider.isDevLiveMode() ||
-          this.tokenProvider.getStoredDevLiveToken() !== null)
-      ) {
+      // Supabase emits INITIAL_SESSION(null) when no cloud session exists; keep a demo session.
+      if (event === 'INITIAL_SESSION' && environment.useMockData && this.isMockDemoSession()) {
         return;
       }
       this.clearLocalAuthState();
@@ -201,80 +188,9 @@ export class AuthService {
       localStorage.setItem('ma_mock_session', 'true');
     }
 
-    this.tokenProvider.clearDevLiveToken();
     this.applySession(mockSession);
     this._profile.set(this.createMockDemoProfile());
     this._profileError.set(null);
-  }
-
-  /**
-   * Dev-only helper (`!production && useMockData`): accepts a developer-pasted Supabase Bearer JWT
-   * (stored only in browser sessionStorage, never in source code) to query real backend endpoints
-   * like `/users/me`, `/admin/dashboard/*`, and `/catalog/*` while keeping mock login UX.
-   */
-  async signInWithDevToken(rawToken: string): Promise<UserProfile | null> {
-    if (environment.production || !environment.useMockData) {
-      return null;
-    }
-
-    const cleaned = rawToken.replace(/^Bearer\s+/i, '').trim();
-    if (!cleaned) {
-      return null;
-    }
-
-    const claims = this.decodeJwtClaims(cleaned);
-    const userId =
-      typeof claims?.['sub'] === 'string' && claims['sub'].trim().length > 0
-        ? claims['sub'].trim()
-        : 'dev-token-user';
-    const email =
-      typeof claims?.['email'] === 'string' && claims['email'].trim().length > 0
-        ? claims['email'].trim()
-        : 'dev-admin@local';
-
-    const devSession = {
-      access_token: cleaned,
-      token_type: 'bearer',
-      user: {
-        id: userId,
-        email,
-        app_metadata: {},
-        user_metadata: {},
-        aud: 'authenticated',
-        created_at: new Date().toISOString(),
-      },
-    } as unknown as Session;
-
-    if (typeof localStorage !== 'undefined') {
-      localStorage.removeItem('ma_mock_session');
-    }
-
-    this.applySession(devSession);
-    this.tokenProvider.setDevLiveToken(cleaned);
-
-    const profile = await this.loadBackendProfile(true);
-    if (!profile) {
-      const lastError = this._profileError();
-      this.clearLocalAuthState();
-      if (lastError) {
-        this._profileError.set(lastError);
-      }
-    }
-    return profile;
-  }
-
-  private decodeJwtClaims(token: string): Record<string, unknown> | null {
-    const parts = token.split('.');
-    if (parts.length !== 3 || typeof atob !== 'function') {
-      return null;
-    }
-    try {
-      const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-      const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
-      return JSON.parse(atob(padded)) as Record<string, unknown>;
-    } catch {
-      return null;
-    }
   }
 
   /**

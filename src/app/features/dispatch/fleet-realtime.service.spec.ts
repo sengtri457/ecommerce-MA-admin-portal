@@ -1,12 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { DEFAULT_FEATURE_FLAGS, FEATURE_FLAGS } from '../../core/config/feature-flags';
+import { environment } from '../../../environments/environment';
 import { FleetRealtimeService } from './fleet-realtime.service';
 
 describe('FleetRealtimeService', () => {
   let service: FleetRealtimeService;
 
   beforeEach(() => {
+    Object.assign(environment, { useMockData: true });
     TestBed.configureTestingModule({
       providers: [
         FleetRealtimeService,
@@ -21,6 +23,7 @@ describe('FleetRealtimeService', () => {
 
   afterEach(() => {
     service.disconnect();
+    Object.assign(environment, { useMockData: false });
   });
 
   it('initializes with empty couriers and zero online count', () => {

@@ -181,8 +181,13 @@ describe('ProductsPage', () => {
     fixture = TestBed.createComponent(ProductsPage);
     component = fixture.componentInstance;
     fixture.detectChanges();
-    await new Promise((r) => setTimeout(r, 20));
-    fixture.detectChanges();
+    await vi.waitFor(
+      () => {
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="product-row-101"]')).toBeTruthy();
+      },
+      { timeout: 4000 },
+    );
   });
 
   it('renders page header, Active/Inactive/All tabs, taxonomy dropdowns, and Add Product link', () => {
