@@ -6,9 +6,15 @@ import {
   ReactiveFormsModule,
   Validators,
 } from '@angular/forms';
-import { Router } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from './auth.service';
 import { environment } from '../../../environments/environment';
+
+/** Messages for `/login?error=...`, set by the admin guard. */
+const LOGIN_ERRORS: Record<string, string> = {
+  api: 'Cannot reach the API. Please try again.',
+};
 
 @Component({
   selector: 'app-login',
@@ -132,21 +138,26 @@ import { environment } from '../../../environments/environment';
 export class LoginPage {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly queryParams = toSignal(inject(ActivatedRoute).queryParamMap);
 
   protected readonly isMockMode = environment.useMockData && !environment.production;
   protected readonly loading = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly devToken = signal('');
   protected readonly displayedError = computed(
-    () => this.errorMessage() ?? this.auth.profileError()?.message ?? null,
+    () =>
+      this.errorMessage() ??
+      LOGIN_ERRORS[this.queryParams()?.get('error') ?? ''] ??
+      this.auth.profileError()?.message ??
+      null,
   );
 
   protected readonly loginForm = new FormGroup({
-    email: new FormControl(environment.useMockData ? 'admin@ma-store.com.kh' : '', {
+    email: new FormControl('', {
       nonNullable: true,
       validators: [Validators.required, Validators.email],
     }),
-    password: new FormControl(environment.useMockData ? 'admin123456' : '', {
+    password: new FormControl('', {
       nonNullable: true,
       validators: [Validators.required, Validators.minLength(6)],
     }),
@@ -214,15 +225,8 @@ export class LoginPage {
         return;
       }
 
-      await this.auth.loadBackendProfile(true);
-
-      if (this.auth.isAdmin()) {
-        await this.router.navigate(['/dashboard']);
-      } else if (this.auth.profileError()) {
-        this.errorMessage.set(this.auth.profileError()!.message);
-      } else {
-        await this.router.navigate(['/unauthorized']);
-      }
+      // The admin guard loads the backend role and decides.
+      await this.router.navigate(['/dashboard']);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Authentication failed';
       this.errorMessage.set(msg);

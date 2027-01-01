@@ -25,7 +25,7 @@ export const adminGuard: CanActivateFn = async () => {
   const profileError = auth.profileError();
   if (!auth.profile() && profileError && (profileError.isNetworkOrCorsError || profileError.status >= 500 || profileError.status === 0)) {
     return router.createUrlTree(['/login'], {
-      queryParams: { reason: 'backend_unavailable' },
+      queryParams: { error: 'api' },
     });
   }
 
