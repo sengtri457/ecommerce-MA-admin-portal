@@ -4,6 +4,8 @@ export type UserRole =
   | 'ROLE_COURIER'
   | 'ROLE_CUSTOMER';
 
+export type AuthProvider = 'EMAIL' | 'GOOGLE' | 'OTHER';
+
 export interface UserProfile {
   id: string;
   email: string;
@@ -13,6 +15,8 @@ export interface UserProfile {
   tier: string | null;
   role: UserRole;
   active: boolean;
+  authProvider?: AuthProvider;
+  linkedProviders?: string[];
   ordersCount: number | null;
   wishlistCount: number | null;
   addressesCount: number | null;

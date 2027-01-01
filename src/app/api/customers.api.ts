@@ -47,6 +47,7 @@ export class CustomersApi {
     const httpParams = buildHttpParams({
       searchTerm: params?.searchTerm,
       role: params?.role,
+      authProvider: params?.authProvider,
       active: params?.active,
       page: params?.page,
       size: params?.size,

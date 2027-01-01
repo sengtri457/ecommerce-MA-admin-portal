@@ -1,4 +1,4 @@
-import { UserProfile, UserRole } from './user';
+import { AuthProvider, UserProfile, UserRole } from './user';
 
 export type { UserProfile, UserRole } from './user';
 
@@ -11,6 +11,7 @@ export type AdminUser = UserProfile;
 export interface AdminUserListParams {
   searchTerm?: string | null;
   role?: UserRole | null;
+  authProvider?: AuthProvider | null;
   active?: boolean | null;
   page?: number;
   size?: number;
@@ -41,6 +42,20 @@ export const ALL_USER_ROLES: readonly UserRole[] = [
   'ROLE_COURIER',
   'ROLE_ADMIN',
 ];
+
+/** The backend keeps a deleted shopper's row for their orders, under a placeholder email. */
+export function isDeletedUser(user: Pick<AdminUser, 'email'>): boolean {
+  return user.email.endsWith('@deleted.invalid');
+}
+
+const SIGN_IN_LABELS: Record<string, string> = { EMAIL: 'Email', GOOGLE: 'Google', OTHER: 'Other' };
+
+export function formatSignInMethod(
+  user: Pick<AdminUser, 'authProvider' | 'linkedProviders'>,
+): string {
+  const providers = user.linkedProviders?.length ? user.linkedProviders : [user.authProvider];
+  return providers.map((p) => SIGN_IN_LABELS[p ?? ''] ?? 'Unknown').join(' + ');
+}
 
 export function formatUserRole(role: string | null | undefined): string {
   switch ((role ?? '').trim().toUpperCase()) {
