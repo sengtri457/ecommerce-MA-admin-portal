@@ -12,6 +12,15 @@ ng serve
 
 Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
 
+### Use the real backend
+
+The development build uses mock data until you change `src/environments/environment.development.ts`:
+
+1. Start the backend on port 8080 with `SPRING_PROFILES_ACTIVE=supabase` and `APP_CORS_ALLOWED_ORIGINS=http://localhost:4200`.
+2. Set `supabaseUrl` and `supabaseAnonKey` to the same Supabase project the backend uses. Use the public anon key. Never put the service-role key in this repository.
+3. Set `useMockData` to `false`.
+4. Give one backend user `ROLE_ADMIN` and sign in with that account.
+
 ### Google sign-in
 
 "Continue with Google" appears only when `useMockData` is `false`. In the Supabase project, enable the Google provider and add `http://localhost:4200/auth/callback` (and the same path on the live site) to the redirect URLs. An account needs `ROLE_ADMIN` in the backend to get in.
