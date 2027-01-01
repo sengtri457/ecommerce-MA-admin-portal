@@ -169,7 +169,7 @@ describe('BannersApi', () => {
         { isActive: true, startsAt: null, expiresAt: '2026-11-09T00:00:00Z' },
         now,
       ),
-    ).toBe('EXPIRED');
+    ).toBe('ENDED');
     expect(
       getBannerScheduleState(
         { isActive: true, startsAt: '2026-11-01T00:00:00Z', expiresAt: '2026-11-20T00:00:00Z' },
