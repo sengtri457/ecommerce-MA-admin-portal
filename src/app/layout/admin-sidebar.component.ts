@@ -38,14 +38,14 @@ interface NavGroup {
         <div class="flex items-center gap-3 overflow-hidden">
           <div
             class="w-10 h-10 rounded-xl bg-black border border-white/15 text-white font-bold flex items-center justify-center text-xs tracking-widest shadow-inner shrink-0"
-            title="MA Atelier"
+            title="ClothesDev"
           >
-            MA
+            CD
           </div>
           @if (!isCollapsed()) {
             <div class="min-w-0 transition-opacity duration-200">
               <div class="flex items-center gap-1.5">
-                <span class="font-bold text-sm tracking-wider text-white truncate">MA ATELIER</span>
+                <span class="font-bold text-sm tracking-wider text-white truncate">ClothesDev</span>
                 <span class="px-1.5 py-0.5 text-[9px] font-semibold text-neutral-400 bg-neutral-800/90 rounded border border-neutral-700/50">v2.4</span>
               </div>
               <p class="text-[11px] text-neutral-400 tracking-wide mt-0.5 truncate">Admin Portal</p>

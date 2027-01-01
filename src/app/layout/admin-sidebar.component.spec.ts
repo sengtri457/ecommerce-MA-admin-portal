@@ -46,7 +46,7 @@ describe('AdminSidebarComponent', () => {
 
   it('renders brand header, navigation items, and authenticated backend user profile without hardcoded badges or disabled features', () => {
     const el: HTMLElement = fixture.nativeElement;
-    expect(el.textContent).toContain('MA ATELIER');
+    expect(el.textContent).toContain('ClothesDev');
     expect(el.textContent).toContain('Dashboard');
     expect(el.textContent).toContain('Orders Pipeline');
     expect(el.textContent).toContain('Payments Ledger');

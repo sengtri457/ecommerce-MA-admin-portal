@@ -16,7 +16,7 @@ import { AuthService } from './auth.service';
         </div>
         <h1 class="text-2xl font-bold text-neutral-900">Access Denied</h1>
         <p class="text-sm text-neutral-600 mt-2">
-          Your account does not have administrator privileges required to access the MA Admin Portal.
+          Your account does not have administrator privileges required to access the ClothesDev admin portal.
         </p>
         <div class="mt-6">
           <button

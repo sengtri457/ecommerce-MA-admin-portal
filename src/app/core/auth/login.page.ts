@@ -20,7 +20,7 @@ import { environment } from '../../../environments/environment';
       <div class="w-full max-w-md bg-white border border-neutral-200 rounded-xl shadow-sm p-8">
         <div class="mb-6 text-center">
           <div class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-neutral-900 text-white font-bold text-xl mb-3">
-            MA
+            CD
           </div>
           <h1 class="text-2xl font-bold tracking-tight text-neutral-900">Admin Portal</h1>
           <p class="text-sm text-neutral-500 mt-1">Sign in with your administrator credentials</p>

@@ -149,7 +149,7 @@ export interface CommandItem {
               <span><kbd class="font-mono bg-white border border-neutral-200 px-1 rounded text-[10px]">↵</kbd> Select</span>
               <span><kbd class="font-mono bg-white border border-neutral-200 px-1 rounded text-[10px]">ESC</kbd> Close</span>
             </div>
-            <span>MA Admin Speed Hub</span>
+            <span>ClothesDev Admin</span>
           </div>
         </div>
       </div>
