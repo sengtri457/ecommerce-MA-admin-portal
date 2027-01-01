@@ -1,6 +1,6 @@
 export const BANNER_IMAGE_URL_REGEX = /^https?:\/\/.+/;
 
-export type BannerScheduleState = 'ACTIVE' | 'INACTIVE' | 'SCHEDULED' | 'EXPIRED';
+export type BannerScheduleState = 'ACTIVE' | 'INACTIVE' | 'SCHEDULED' | 'ENDED';
 
 /**
  * Normalized frontend model mirroring Spring Boot `BannerResponse`.
@@ -84,7 +84,7 @@ export function getBannerScheduleState(
     return 'SCHEDULED';
   }
   if (banner.expiresAt && Date.parse(banner.expiresAt) <= nowMs) {
-    return 'EXPIRED';
+    return 'ENDED';
   }
   return 'ACTIVE';
 }

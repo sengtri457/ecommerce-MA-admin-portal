@@ -344,11 +344,13 @@ export function normalizeApiError(error: unknown): ApiError {
         typeof body.error === 'string' && body.error.trim().length > 0
           ? body.error.trim()
           : defaultCodeForStatus(status);
-      const message =
+      const baseMessage =
         typeof body.message === 'string' && body.message.trim().length > 0
           ? body.message.trim()
           : error.message || `Request failed with status ${status}.`;
       const fieldErrors = extractFieldErrors(body.details);
+      const details = Object.values(fieldErrors ?? {}).join('; ');
+      const message = details ? `${baseMessage}: ${details}` : baseMessage;
       const path = typeof body.path === 'string' ? body.path : error.url ?? undefined;
 
       return new ApiError({

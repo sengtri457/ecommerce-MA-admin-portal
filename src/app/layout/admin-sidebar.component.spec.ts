@@ -46,7 +46,7 @@ describe('AdminSidebarComponent', () => {
 
   it('renders brand header, navigation items, and authenticated backend user profile without hardcoded badges or disabled features', () => {
     const el: HTMLElement = fixture.nativeElement;
-    expect(el.textContent).toContain('MA ATELIER');
+    expect(el.textContent).toContain('ClothesDev');
     expect(el.textContent).toContain('Dashboard');
     expect(el.textContent).toContain('Orders Pipeline');
     expect(el.textContent).toContain('Payments Ledger');
@@ -54,8 +54,7 @@ describe('AdminSidebarComponent', () => {
     expect(el.textContent).toContain('Storefront Banners');
     expect(el.textContent).toContain('Products Matrix');
     expect(el.textContent).not.toContain('Bun Sengtri');
-    expect(el.textContent).not.toContain('Dispatch Map');
-    expect(el.textContent).not.toContain('Couriers Fleet');
+    expect(el.querySelector('a[href="/dispatch"], a[href="/couriers"]')).toBeNull();
     expect(el.textContent).not.toContain('Stock Alert');
     expect(el.textContent).not.toContain('14 Active');
     expect(el.querySelector('[data-testid="sidebar-user-name"]')?.textContent?.trim()).toBe('Dara Chan');

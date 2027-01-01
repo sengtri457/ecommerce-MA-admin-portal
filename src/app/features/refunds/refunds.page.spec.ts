@@ -101,6 +101,15 @@ describe('RefundsPage', () => {
   async function flush(): Promise<void> {
     fixture.detectChanges();
     await new Promise((r) => setTimeout(r, 60));
+    await vi.waitFor(
+      () => {
+        fixture.detectChanges();
+        expect(queryClient.isFetching()).toBe(0);
+      },
+      { timeout: 4000 },
+    );
+    // Query results reach the signals one tick after the fetch ends.
+    await new Promise((r) => setTimeout(r, 20));
     fixture.detectChanges();
   }
 
@@ -146,14 +155,22 @@ describe('RefundsPage', () => {
         number: 0,
       }),
       getById: vi.fn().mockResolvedValue(requestedRefund),
-      approve: vi.fn().mockResolvedValue(approvedRefund),
-      reject: vi.fn().mockResolvedValue({
-        ...requestedRefund,
-        status: 'REJECTED',
-        reviewNote: 'Item already used',
-      }),
-      complete: vi.fn().mockResolvedValue(completedRefund),
+      approve: vi.fn(),
+      reject: vi.fn(),
+      complete: vi.fn(),
     };
+    // Like the server, later reads return the refund the last action changed.
+    const actionResults = {
+      approve: approvedRefund,
+      reject: { ...requestedRefund, status: 'REJECTED', reviewNote: 'Item already used' },
+      complete: completedRefund,
+    };
+    for (const action of ['approve', 'reject', 'complete'] as const) {
+      mockRefundsApi[action].mockImplementation(async () => {
+        mockRefundsApi.getById.mockResolvedValue(actionResults[action]);
+        return actionResults[action];
+      });
+    }
 
     mockAnalyticsApi = {
       getSummary: vi.fn().mockResolvedValue(mockSummary),
@@ -294,8 +311,10 @@ describe('RefundsPage', () => {
     expect(mockConfirmDialog.open).toHaveBeenCalledTimes(1);
     expect(mockRefundsApi.complete).toHaveBeenCalledWith('ref-1001', {
       payoutReference: 'ABA-TX-9901',
-      restockInventory: true,
     });
+    expect(mockConfirmDialog.open).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining('It does not send money') }),
+    );
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['orders'] });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['admin', 'analytics'] });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['admin', 'inventory'] });

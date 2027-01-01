@@ -694,7 +694,7 @@ type DecisionPanelMode = 'approve' | 'reject' | 'complete';
                             class="mt-0.5 rounded border-neutral-300 text-neutral-900 focus:ring-neutral-900 cursor-pointer"
                           />
                           <span>
-                            <span class="font-medium text-neutral-900 block">Restock returned order items into inventory</span>
+                            <span class="font-medium text-neutral-900 block">Return items to stock</span>
                             <span class="text-[11px] text-neutral-500">
                               Defaults to enabled for unshipped orders (Paid, Processing, Ready for Pickup) and disabled for Delivered orders.
                             </span>
@@ -966,10 +966,10 @@ export class RefundsPage {
         this.activeDecisionMode.set('approve');
       } else if (detail.status === 'APPROVED') {
         this.activeDecisionMode.set('complete');
-        this.completeForm.patchValue(
-          { restockInventory: defaultRestockForOrderStatus(detail.orderStatus) },
-          { emitEvent: false },
-        );
+        const restock = this.completeForm.controls.restockInventory;
+        if (!restock.dirty) {
+          restock.setValue(defaultRestockForOrderStatus(detail.orderStatus), { emitEvent: false });
+        }
       }
     });
   }
@@ -1100,12 +1100,13 @@ export class RefundsPage {
     }
 
     const payoutReference = this.completeForm.controls.payoutReference.value.trim();
-    const restockInventory = this.completeForm.controls.restockInventory.value;
+    const restock = this.completeForm.controls.restockInventory;
     const note = this.completeForm.controls.note.value.trim();
 
     const confirmed = await this.confirmDialog.open({
-      title: 'Complete Refund Payout',
-      message: `Mark refund for order ${detail.orderNumber} (${this.formatAmount(detail.amount, detail.currency)}) as COMPLETED with payout reference "${payoutReference}"? This marks both the order and payment as REFUNDED.`,
+      title: `Complete refund for ${detail.orderNumber} (${this.formatAmount(detail.amount, detail.currency)})`,
+      message:
+        'This records the refund. It does not send money; pay the customer first and enter the reference.',
       confirmText: 'Complete Payout',
       cancelText: 'Cancel',
       danger: true,
@@ -1116,7 +1117,8 @@ export class RefundsPage {
       refundId: detail.refundId,
       request: {
         payoutReference,
-        restockInventory,
+        // Untouched: the backend decides from the order status.
+        ...(restock.dirty ? { restockInventory: restock.value } : {}),
         ...(note ? { note } : {}),
       },
     });
@@ -1131,11 +1133,13 @@ export class RefundsPage {
   private syncAfterDecision(updated: AdminRefund): void {
     this.qc.setQueryData(['admin', 'refunds', 'detail', updated.refundId], updated);
     this.selectedRefundSummary.set(updated);
-    void this.qc.invalidateQueries({ queryKey: ['admin', 'refunds', 'list'] });
+    void this.qc.invalidateQueries({ queryKey: ['admin', 'refunds'] });
     void this.qc.invalidateQueries({ queryKey: ['admin', 'analytics'] });
   }
 
   private handleFormError(err: unknown, form: FormGroup, fallback: string): void {
+    // A 409 means someone else already changed this request.
+    void this.qc.invalidateQueries({ queryKey: ['admin', 'refunds'] });
     if (isApiError(err)) {
       applyFieldErrorsToForm(form, err);
     }

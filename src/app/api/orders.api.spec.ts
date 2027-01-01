@@ -9,6 +9,7 @@ import {
   OrderStatus,
   OrderSummary,
   getAllowedOrderTransitions,
+  getPaymentWarnings,
 } from '../models/order';
 import { OrdersApi } from './orders.api';
 
@@ -190,6 +191,24 @@ describe('OrdersApi', () => {
     }
   });
 
+  it('markDelivered() runs the remaining steps in order and stops when one fails', async () => {
+    const tick = () => new Promise((r) => setTimeout(r));
+    const url = (segment: string) => `${environment.apiBaseUrl}/admin/orders/o1/${segment}`;
+    const ok = { statusCode: 200, message: 'ok', timestamp: 't', payload: {} };
+
+    const result = service.markDelivered({ orderId: 'o1', status: 'READY_FOR_PICKUP' });
+    const rejected = expect(result).rejects.toBeTruthy();
+    httpMock.expectOne(url('dispatch')).flush(ok);
+    await tick();
+    httpMock.expectOne(url('out-for-delivery')).flush({}, { status: 409, statusText: 'Conflict' });
+    await rejected;
+    httpMock.expectNone(url('deliver'));
+
+    const last = service.markDelivered({ orderId: 'o1', status: 'OUT_FOR_DELIVERY' });
+    httpMock.expectOne(url('deliver')).flush(ok);
+    await last;
+  });
+
   it('rejects direct transition to PAID and directs callers to reconcilePayment()', async () => {
     await expect(service.transition('ord-1001', 'PAID')).rejects.toThrow(/reconcilePayment/);
   });
@@ -255,6 +274,31 @@ describe('getAllowedOrderTransitions (COD & KHQR rules)', () => {
 
     const deliveredActions = getAllowedOrderTransitions('DELIVERED', 'CASH_ON_DELIVERY');
     expect(deliveredActions.some((a) => a.to === 'REFUNDED')).toBe(true);
+  });
+
+  it('warns about late KHQR payments, but never because of a note an admin typed', () => {
+    const order = (note: string, changedBy: string | null = null, status: OrderStatus = 'PROCESSING') => ({
+      status,
+      statusHistory: [{ id: 'h', fromStatus: status, toStatus: status, changedAt: 't', note, changedBy }],
+    });
+    const noCash = 'KHQR payment confirmed after the switch to cash: do not collect cash';
+    const twice = 'This order was paid by KHQR and in cash. Must be refunded. KHQR transaction: tx9';
+    const cancelled = 'This cancelled order was paid by KHQR. KHQR transaction: tx7';
+    const paid = { paymentStatus: 'PAID', providerTransactionId: 'tx7' };
+
+    expect(getPaymentWarnings(order(noCash))[0].text).toBe('Paid by KHQR. Do not collect cash.');
+    expect(getPaymentWarnings(order(twice))[0]).toMatchObject({ kind: 'refund', transactionId: 'tx9' });
+    expect(getPaymentWarnings(order(twice, 'admin-1'))).toEqual([]);
+    expect(getPaymentWarnings(order('', null, 'CANCELLED'), paid)).toHaveLength(1);
+    expect(getPaymentWarnings(order(cancelled, null, 'CANCELLED'), paid)).toHaveLength(1);
+  });
+
+  it('never offers Cancel on a paid KHQR order', () => {
+    for (const status of ['PAID', 'PROCESSING', 'READY_FOR_PICKUP'] as const) {
+      const targets = getAllowedOrderTransitions(status, 'BAKONG_KHQR').map((a) => a.to);
+      expect(targets).not.toContain('CANCELLED');
+      expect(targets).toContain('REFUNDED');
+    }
   });
 
   it('offers KHQR reconciliation on PAYMENT_PENDING and pre-delivery refunds for BAKONG_KHQR orders', () => {

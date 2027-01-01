@@ -5,6 +5,7 @@ import { BehaviorSubject } from 'rxjs';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { AnalyticsApi } from '../../api/analytics.api';
 import { OrdersApi } from '../../api/orders.api';
+import { PaymentsApi } from '../../api/payments.api';
 import { AdminSalesAnalytics } from '../../models/analytics';
 import { OrderDetail, OrderSummary } from '../../models/order';
 import { OrdersPage } from './orders.page';
@@ -128,6 +129,7 @@ describe('OrdersPage', () => {
           }),
         ),
         { provide: OrdersApi, useValue: mockOrdersApi },
+        { provide: PaymentsApi, useValue: { get: vi.fn().mockResolvedValue(null) } },
         { provide: AnalyticsApi, useValue: mockAnalyticsApi },
         {
           provide: ActivatedRoute,
@@ -165,14 +167,14 @@ describe('OrdersPage', () => {
     };
   });
 
-  it('renders 10 status tabs with windowed 90-day counts and OrderSummary table rows', async () => {
+  it('renders 10 status tabs with 365-day counts and OrderSummary table rows', async () => {
     createComponent();
     await flush();
 
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('h1')?.textContent).toContain('Orders');
     expect(el.querySelectorAll('nav button').length).toBe(10);
-    expect(el.querySelector('[data-testid="orders-counts-scope"]')?.textContent).toContain('90 days');
+    expect(el.querySelector('[data-testid="orders-counts-scope"]')?.textContent).toContain('365 days');
     expect(el.querySelector('[data-testid="order-status-tab-ALL"]')?.textContent).toContain('14');
     expect(el.querySelector('[data-testid="order-status-tab-PAID"]')?.textContent).toContain('4');
 

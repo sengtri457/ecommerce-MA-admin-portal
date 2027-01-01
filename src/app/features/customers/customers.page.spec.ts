@@ -277,6 +277,28 @@ describe('CustomersPage', () => {
     });
   });
 
+  it('shows a deleted shopper without their address or account controls', async () => {
+    const deleted: AdminUser = {
+      ...mockUser,
+      fullName: null,
+      active: false,
+      email: 'deleted-user-uuid-001@deleted.invalid',
+      linkedProviders: ['EMAIL', 'GOOGLE'],
+    };
+    mockCustomersApi.getById.mockResolvedValue(deleted);
+    component.selectCustomer(deleted);
+    await flush();
+
+    const drawer = fixture.nativeElement.querySelector(
+      '[data-testid="customer-detail-drawer"]',
+    ) as HTMLElement;
+    expect(drawer.textContent).toContain('Deleted account');
+    expect(drawer.textContent).toContain('Email + Google');
+    expect(drawer.textContent).not.toContain('deleted.invalid');
+    expect(drawer.querySelector('[data-testid="user-admin-controls"]')).toBeNull();
+    expect(drawer.querySelector('[data-testid="drilldown-orders-btn"]')).toBeTruthy();
+  });
+
   it('disables self-demotion and self-deactivation when viewing the signed-in admin account', async () => {
     const selfAdmin: AdminUser = {
       ...mockUser,

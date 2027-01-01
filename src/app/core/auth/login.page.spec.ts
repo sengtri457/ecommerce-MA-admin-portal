@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ApiError } from '../http/api-response.model';
 import { AuthService } from './auth.service';
@@ -23,7 +24,10 @@ describe('LoginPage', () => {
     loadBackendProfile: ReturnType<typeof vi.fn>;
   };
 
+  let queryParams$: BehaviorSubject<ParamMap>;
+
   beforeEach(() => {
+    queryParams$ = new BehaviorSubject(convertToParamMap({}));
     profileErrorSignal = signal<ApiError | null>(null);
     isAdminSignal = signal(false);
 
@@ -38,7 +42,11 @@ describe('LoginPage', () => {
 
     TestBed.configureTestingModule({
       imports: [LoginPage],
-      providers: [provideRouter([]), { provide: AuthService, useValue: authMock }],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: authMock },
+        { provide: ActivatedRoute, useValue: { queryParamMap: queryParams$ } },
+      ],
     });
 
     fixture = TestBed.createComponent(LoginPage);
@@ -63,84 +71,29 @@ describe('LoginPage', () => {
     expect(banner?.textContent).toContain('Unable to reach the backend API.');
   });
 
-  it('navigates to /dashboard in live mode only when backend profile confirms ROLE_ADMIN', async () => {
+  it('starts empty, and after sign-in lets the guard decide', async () => {
+    expect((component as any).loginForm.getRawValue()).toEqual({ email: '', password: '' });
+
     (component as any).isMockMode = false;
-    (component as any).loginForm.setValue({
-      email: 'admin@ma-atelier.com',
-      password: 'secret-password',
-    });
-
-    authMock.signInWithPassword.mockResolvedValue({
-      data: { session: { user: { id: 'admin-1', app_metadata: {} } } },
-      error: null,
-    });
-    authMock.loadBackendProfile.mockImplementation(async () => {
-      isAdminSignal.set(true);
-      return { id: 'admin-1', role: 'ROLE_ADMIN', active: true };
-    });
-
-    await component.onSubmit();
-
-    expect(authMock.signInWithPassword).toHaveBeenCalledWith(
-      'admin@ma-atelier.com',
-      'secret-password',
-    );
-    expect(authMock.loadBackendProfile).toHaveBeenCalledWith(true);
-    expect(navigateSpy).toHaveBeenCalledWith(['/dashboard']);
-  });
-
-  it('navigates to /unauthorized when signed-in user is not ROLE_ADMIN on backend', async () => {
-    (component as any).isMockMode = false;
-    (component as any).loginForm.setValue({
-      email: 'customer@ma-atelier.com',
-      password: 'secret-password',
-    });
-
-    authMock.signInWithPassword.mockResolvedValue({
-      data: { session: { user: { id: 'cust-1', app_metadata: { role: 'ADMIN' } } } },
-      error: null,
-    });
-    authMock.loadBackendProfile.mockImplementation(async () => {
-      isAdminSignal.set(false);
-      profileErrorSignal.set(null);
-      return { id: 'cust-1', role: 'ROLE_CUSTOMER', active: true };
-    });
-
-    await component.onSubmit();
-
-    expect(navigateSpy).toHaveBeenCalledWith(['/unauthorized']);
-  });
-
-  it('shows error banner instead of navigating to /unauthorized if /users/me fails with network error', async () => {
-    (component as any).isMockMode = false;
-    (component as any).loginForm.setValue({
-      email: 'admin@ma-atelier.com',
-      password: 'secret-password',
-    });
-
+    (component as any).loginForm.setValue({ email: 'admin@example.com', password: 'secret-password' });
     authMock.signInWithPassword.mockResolvedValue({
       data: { session: { user: { id: 'admin-1' } } },
       error: null,
     });
-    authMock.loadBackendProfile.mockImplementation(async () => {
-      isAdminSignal.set(false);
-      profileErrorSignal.set(
-        new ApiError({
-          status: 0,
-          code: 'NETWORK_OR_CORS_ERROR',
-          message: 'Backend unreachable',
-          isNetworkOrCorsError: true,
-        }),
-      );
-      return null;
-    });
 
     await component.onSubmit();
-    fixture.detectChanges();
 
-    expect(navigateSpy).not.toHaveBeenCalled();
-    const banner = fixture.nativeElement.querySelector('[data-testid="login-error-msg"]');
-    expect(banner?.textContent).toContain('Backend unreachable');
+    expect(authMock.signInWithPassword).toHaveBeenCalledWith('admin@example.com', 'secret-password');
+    expect(navigateSpy).toHaveBeenCalledWith(['/dashboard']);
+  });
+
+  it('explains /login?error=api', async () => {
+    navigateSpy.mockRestore();
+    queryParams$.next(convertToParamMap({ error: 'api' }));
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="login-error-msg"]')?.textContent,
+    ).toContain('Cannot reach the API. Please try again.');
   });
 
   it('connects to live backend in dev mock mode when user pastes a Bearer JWT', async () => {

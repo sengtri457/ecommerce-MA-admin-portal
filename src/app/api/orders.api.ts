@@ -33,6 +33,13 @@ const ORDER_TRANSITION_ENDPOINTS: Partial<Record<OrderStatus, string>> = {
   REFUNDED: 'refund',
 };
 
+const DELIVERY_STEPS: readonly OrderStatus[] = [
+  'READY_FOR_PICKUP',
+  'DISPATCHED',
+  'OUT_FOR_DELIVERY',
+  'DELIVERED',
+];
+
 function toAbortablePromise<T>(obs$: Observable<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) {
     return firstValueFrom(obs$);
@@ -108,8 +115,23 @@ export class OrdersApi {
     return this.postAction(orderId, 'out-for-delivery', note);
   }
 
-  markDelivered(orderId: string, note?: string): Promise<OrderDetail> {
-    return this.postAction(orderId, 'deliver', note);
+  /**
+   * Runs every delivery step the order still needs, in order, because the backend rejects
+   * skipping steps. Stops at the first failure, so the caller must refetch the order.
+   */
+  async markDelivered(
+    order: Pick<OrderDetail, 'orderId' | 'status'>,
+    note?: string,
+  ): Promise<OrderDetail> {
+    const start = DELIVERY_STEPS.indexOf(order.status);
+    if (start < 0 || order.status === 'DELIVERED') {
+      throw new Error(`An order that is ${order.status} cannot be marked delivered.`);
+    }
+    let updated!: OrderDetail;
+    for (const step of DELIVERY_STEPS.slice(start + 1)) {
+      updated = await this.transition(order.orderId, step, note);
+    }
+    return updated;
   }
 
   cancel(orderId: string, note?: string): Promise<OrderDetail> {

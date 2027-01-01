@@ -8,16 +8,14 @@ import { InjectionToken } from '@angular/core';
 export interface FeatureFlags {
   readonly couriersEnabled: boolean;
   readonly dispatchMapEnabled: boolean;
-  readonly apiKeysEnabled: boolean;
-  readonly webhooksEnabled: boolean;
+
   readonly reviewModerationEnabled: boolean;
 }
 
 export const DEFAULT_FEATURE_FLAGS: FeatureFlags = Object.freeze({
   couriersEnabled: false,
   dispatchMapEnabled: false,
-  apiKeysEnabled: false,
-  webhooksEnabled: false,
+
   reviewModerationEnabled: false,
 });
 

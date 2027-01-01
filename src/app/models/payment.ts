@@ -1,4 +1,4 @@
-import type { OrderStatus } from './order';
+import { isCashOnDelivery, type OrderStatus } from './order';
 
 export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'EXPIRED' | 'REFUNDED';
 
@@ -90,10 +90,24 @@ export function formatPaymentProvider(provider: string | null | undefined): stri
     case 'BAKONG_KHQR':
       return 'Bakong KHQR';
     case 'CASH_ON_DELIVERY':
-      return 'Cash on Delivery';
+      return 'Cash on delivery';
     default:
       return provider || 'Unknown';
   }
+}
+
+/** What the order drawer says about the money, before any payment details. */
+export function paymentHeadline(
+  order: { status: OrderStatus; paymentMethod: string },
+  payment: Pick<AdminPaymentDetail, 'paymentStatus'> | null,
+): string {
+  const status = payment?.paymentStatus;
+  if (!isCashOnDelivery(order.paymentMethod)) {
+    return status ?? 'Customer has not started payment.';
+  }
+  if (status === 'PAID') return 'Cash collected';
+  if (status === 'REFUNDED') return 'Refunded';
+  return order.status === 'CANCELLED' ? 'No cash due' : 'Cash due on delivery';
 }
 
 export function formatPaymentAmount(

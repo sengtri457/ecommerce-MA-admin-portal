@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideTanStackQuery, QueryClient } from '@tanstack/angular-query-experimental';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { ConfirmDialogService } from '../../shared/confirm-dialog/confirm-dialog.service';
 import { ProductEditorPage } from './product-editor.page';
 import { CatalogApi } from '../../api/catalog.api';
 import { TaxonomyApi } from '../../api/taxonomy.api';
@@ -93,7 +94,10 @@ describe('ProductEditorPage', () => {
     updatedAt: '2026-11-05T14:20:00Z',
   };
 
+  const confirmOpen = vi.fn();
+
   beforeEach(async () => {
+    confirmOpen.mockReset().mockResolvedValue(true);
     mockApi = {
       getById: vi.fn().mockResolvedValue(mockProduct),
       create: vi.fn().mockResolvedValue(mockProduct),
@@ -128,13 +132,14 @@ describe('ProductEditorPage', () => {
         ),
         { provide: CatalogApi, useValue: mockApi },
         { provide: TaxonomyApi, useValue: mockTaxonomyApi },
+        { provide: ConfirmDialogService, useValue: { open: confirmOpen } },
       ],
     });
 
     fixture = TestBed.createComponent(ProductEditorPage);
     component = fixture.componentInstance;
     fixture.detectChanges();
-    await new Promise((r) => setTimeout(r, 20));
+    await vi.waitFor(() => expect(component.departments().length).toBe(1), { timeout: 4000 });
     fixture.detectChanges();
   });
 
@@ -246,8 +251,13 @@ describe('ProductEditorPage', () => {
   it('orchestrates PUT product + variant diff + delta stock + image diff in edit mode', async () => {
     fixture.componentRef.setInput('id', '101');
     fixture.detectChanges();
-    await new Promise((r) => setTimeout(r, 30));
-    fixture.detectChanges();
+    await vi.waitFor(
+      () => {
+        fixture.detectChanges();
+        expect(component.variantsArray.length).toBe(2);
+      },
+      { timeout: 4000 },
+    );
 
     expect(component['isEditMode']()).toBe(true);
     expect(component.variantsArray.length).toBe(2);
@@ -272,7 +282,20 @@ describe('ProductEditorPage', () => {
     const newImg = new File([new Uint8Array([9])], 'new.png', { type: 'image/png' });
     component.onStagedFilesChanged([newImg]);
 
+    confirmOpen.mockResolvedValueOnce(false);
     await component.onSubmit();
+    expect(mockApi.update).not.toHaveBeenCalled();
+
+    await component.onSubmit();
+    expect(mockApi.update).toHaveBeenCalledWith(
+      '101',
+      expect.objectContaining({
+        material: mockProduct.material,
+        care: mockProduct.care,
+        isNew: mockProduct.isNew,
+        isFeatured: mockProduct.isFeatured,
+      }),
+    );
 
     expect(mockApi.update).toHaveBeenCalledWith(
       '101',
@@ -290,6 +313,26 @@ describe('ProductEditorPage', () => {
     );
     expect(mockApi.removeImage).toHaveBeenCalledWith('img-1');
     expect(mockApi.addImages).toHaveBeenCalledWith('101', [newImg]);
+  });
+
+  it('shows an error and blocks saving when categories fail to load', async () => {
+    mockTaxonomyApi.getTree.mockRejectedValue(new Error('down'));
+    TestBed.inject(QueryClient).clear();
+    fixture = TestBed.createComponent(ProductEditorPage);
+    component = fixture.componentInstance;
+    await vi.waitFor(
+      () => {
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="taxonomy-error"]')).toBeTruthy();
+      },
+      { timeout: 4000 },
+    );
+    component['form'].patchValue({
+      title: 'Shirt', brand: 'ClothesDev', subcategoryId: 'subcat-1001', originalPrice: 25,
+    });
+    await component.onSubmit();
+
+    expect(mockApi.create).not.toHaveBeenCalled();
   });
 
   it('maps backend 400 validation field errors onto matching form controls', async () => {

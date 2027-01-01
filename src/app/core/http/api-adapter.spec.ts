@@ -230,7 +230,9 @@ describe('api-adapter', () => {
       expect(normalized).toBeInstanceOf(ApiError);
       expect(normalized.status).toBe(400);
       expect(normalized.code).toBe('VALIDATION_ERROR');
-      expect(normalized.message).toBe('Request validation failed');
+      expect(normalized.message).toBe(
+        'Request validation failed: Exchange rate (KHR) must be at least 1.00; Support email must be valid',
+      );
       expect(normalized.fieldErrors).toEqual({
         exchangeRateKhr: 'Exchange rate (KHR) must be at least 1.00',
         supportEmail: 'Support email must be valid',

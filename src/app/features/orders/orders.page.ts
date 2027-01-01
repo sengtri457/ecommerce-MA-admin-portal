@@ -17,14 +17,17 @@ import {
 } from '@tanstack/angular-query-experimental';
 import { AnalyticsApi } from '../../api/analytics.api';
 import { OrdersApi } from '../../api/orders.api';
+import { PaymentsApi } from '../../api/payments.api';
 import {
-  AdminPaymentDetail,
+
   OrderDetail,
   OrderStatus,
   OrderSummary,
   formatOrderCurrency,
   formatOrderPaymentMethod,
+  getPaymentWarnings,
 } from '../../models/order';
+import { paymentHeadline } from '../../models/payment';
 import { CopyButtonComponent } from '../../shared/copy-button/copy-button.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { ToastService } from '../../shared/toast/toast.service';
@@ -108,11 +111,11 @@ function toIsoDayEnd(dateInput: string): string | undefined {
         </div>
       }
 
-      <!-- Status Filter Tabs with Windowed 90-Day Backend Counts -->
+      <!-- Status Filter Tabs with 365-Day Backend Counts -->
       <div class="space-y-1.5">
         <div class="flex items-center justify-between text-[11px] text-neutral-500">
           <span>Filter by order status</span>
-          <span data-testid="orders-counts-scope">Badge counts: last 90 days</span>
+          <span data-testid="orders-counts-scope">Badge counts: last 365 days</span>
         </div>
         <div class="border-b border-neutral-200">
           <nav class="flex space-x-2 overflow-x-auto pb-px" aria-label="Order Status Tabs">
@@ -380,6 +383,26 @@ function toIsoDayEnd(dateInput: string): string | undefined {
                   </button>
                 </div>
               } @else if (detailQuery.data(); as detail) {
+                @for (warning of paymentWarnings(); track warning.kind) {
+                  <div
+                    role="alert"
+                    [attr.data-testid]="'payment-warning-' + warning.kind"
+                    class="p-4 rounded-xl border text-sm space-y-1"
+                    [class]="warning.kind === 'refund' ? 'bg-rose-50 border-rose-300 text-rose-900' : 'bg-amber-50 border-amber-300 text-amber-900'"
+                  >
+                    <p class="font-semibold">{{ warning.text }}</p>
+                    @if (warning.kind === 'refund') {
+                      <p class="text-xs">Send the money back yourself. The portal cannot do it.</p>
+                      @if (warning.transactionId) {
+                        <div class="flex items-center gap-2 text-xs min-w-0">
+                          <span class="shrink-0">KHQR transaction</span>
+                          <app-copy-button [text]="warning.transactionId" label="KHQR transaction" />
+                        </div>
+                      }
+                    }
+                  </div>
+                }
+
                 <!-- Fulfillment & Payment Actions -->
                 <div class="p-4 bg-neutral-50 rounded-xl border border-neutral-200 space-y-2">
                   <span class="text-xs font-semibold text-neutral-600 uppercase tracking-wider block">
@@ -387,9 +410,54 @@ function toIsoDayEnd(dateInput: string): string | undefined {
                   </span>
                   <app-order-actions
                     [order]="detail"
+                    [payment]="paymentQuery.data() ?? null"
                     (orderUpdated)="onOrderDetailUpdated($event)"
-                    (reconciled)="onPaymentReconciled($event)"
                   />
+                </div>
+
+                <!-- Payment status -->
+                <div class="p-4 border border-neutral-200 rounded-xl space-y-1.5 text-xs" data-testid="order-payment">
+                  <span class="text-xs font-semibold text-neutral-500 uppercase tracking-wider block">
+                    Payment
+                  </span>
+                  @if (paymentQuery.isLoading()) {
+                    <p class="text-neutral-500">Loading payment...</p>
+                  } @else if (paymentQuery.isError()) {
+                    <div class="flex items-center justify-between gap-2 text-rose-700">
+                      <span>Could not load the payment.</span>
+                      <button type="button" (click)="paymentQuery.refetch()" class="font-semibold underline cursor-pointer">
+                        Retry
+                      </button>
+                    </div>
+                  } @else {
+                    <p class="text-sm font-semibold text-neutral-900">
+                      {{ paymentHeadline(detail, paymentQuery.data() ?? null) }}
+                    </p>
+                    @if (paymentQuery.data(); as payment) {
+                      <div class="flex justify-between gap-2">
+                        <span class="text-neutral-500">Amount</span>
+                        <span class="font-mono text-neutral-900">{{ formatCurrency(payment.amount, payment.currency) }} ({{ payment.currency }})</span>
+                      </div>
+                      @if (payment.providerTransactionId) {
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="text-neutral-500 shrink-0">Bank transaction</span>
+                          <app-copy-button [text]="payment.providerTransactionId" label="Transaction" />
+                        </div>
+                      }
+                      @if (payment.verifiedAt) {
+                        <div class="flex justify-between gap-2">
+                          <span class="text-neutral-500">Paid at</span>
+                          <span class="font-mono text-neutral-900">{{ payment.verifiedAt | date: 'medium' }}</span>
+                        </div>
+                      }
+                      @if (payment.failureReason) {
+                        <div class="flex justify-between gap-2">
+                          <span class="text-neutral-500 shrink-0">Failure reason</span>
+                          <span class="text-rose-700 text-right">{{ payment.failureReason }}</span>
+                        </div>
+                      }
+                    }
+                  }
                 </div>
 
                 <!-- Shipping Address & Payment Metadata -->
@@ -535,7 +603,9 @@ function toIsoDayEnd(dateInput: string): string | undefined {
                         <li class="p-3.5 text-xs space-y-1">
                           <div class="flex flex-wrap items-center justify-between gap-2">
                             <span class="font-semibold text-neutral-900 font-mono">
-                              @if (entry.fromStatus) {
+                              @if (entry.fromStatus === entry.toStatus) {
+                                Note
+                              } @else if (entry.fromStatus) {
                                 {{ entry.fromStatus }} &rarr; {{ entry.toStatus }}
                               } @else {
                                 {{ entry.toStatus }}
@@ -563,6 +633,7 @@ function toIsoDayEnd(dateInput: string): string | undefined {
 })
 export class OrdersPage {
   private readonly api = inject(OrdersApi);
+  private readonly paymentsApi = inject(PaymentsApi);
   private readonly analyticsApi = inject(AnalyticsApi);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -572,6 +643,7 @@ export class OrdersPage {
   protected readonly Math = Math;
   protected readonly formatCurrency = formatOrderCurrency;
   protected readonly formatPaymentMethod = formatOrderPaymentMethod;
+  protected readonly paymentHeadline = paymentHeadline;
 
   readonly selectedStatus = signal<OrderStatus | 'ALL'>('ALL');
   readonly orderNumberInput = signal<string>('');
@@ -598,11 +670,11 @@ export class OrdersPage {
     { key: 'REFUNDED', label: 'Refunded' },
   ];
 
-  // Windowed 90-day counts from verified backend analytics endpoint (replaces legacy size: 100 fetch)
+  // 365-day counts from verified backend analytics endpoint (replaces legacy size: 100 fetch)
   protected readonly statusCountsQuery = injectQuery(() => ({
-    queryKey: ['admin', 'analytics', 'sales', '90d'],
+    queryKey: ['admin', 'analytics', 'sales', '365d'],
     staleTime: 60_000,
-    queryFn: () => this.analyticsApi.getSalesAnalytics('90d'),
+    queryFn: () => this.analyticsApi.getSalesAnalytics('365d'),
   }));
 
   protected readonly ordersQuery = injectQuery(() => {
@@ -650,6 +722,20 @@ export class OrdersPage {
       queryFn: ({ signal: abortSignal }) => this.api.getById(orderId!, abortSignal),
       enabled: orderId !== null,
     };
+  });
+
+  protected readonly paymentQuery = injectQuery(() => {
+    const orderId = this.selectedOrderId();
+    return {
+      queryKey: ['admin', 'payments', 'order', orderId],
+      queryFn: ({ signal: abortSignal }) => this.paymentsApi.get(orderId!, abortSignal),
+      enabled: orderId !== null,
+    };
+  });
+
+  protected readonly paymentWarnings = computed(() => {
+    const order = this.detailQuery.data();
+    return order ? getPaymentWarnings(order, this.paymentQuery.data()) : [];
   });
 
   protected readonly ordersList = computed<OrderSummary[]>(
@@ -797,9 +883,6 @@ export class OrdersPage {
     this.qc.setQueryData(['orders', updated.orderId], updated);
   }
 
-  onPaymentReconciled(payment: AdminPaymentDetail): void {
-    void this.qc.invalidateQueries({ queryKey: ['orders', payment.orderId] });
-  }
 
   refresh(): void {
     void this.qc.invalidateQueries({ queryKey: ['orders'] });

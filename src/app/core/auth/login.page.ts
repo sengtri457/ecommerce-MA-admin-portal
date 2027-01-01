@@ -6,9 +6,17 @@ import {
   ReactiveFormsModule,
   Validators,
 } from '@angular/forms';
-import { Router } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from './auth.service';
 import { environment } from '../../../environments/environment';
+
+/** Messages for `/login?error=...`, set by the admin guard and the Google callback. */
+const LOGIN_ERRORS: Record<string, string> = {
+  api: 'Cannot reach the API. Please try again.',
+  google: 'Google sign-in was cancelled or failed. Please try again.',
+  role: 'Admin access required. Ask an administrator to promote your account.',
+};
 
 @Component({
   selector: 'app-login',
@@ -20,7 +28,7 @@ import { environment } from '../../../environments/environment';
       <div class="w-full max-w-md bg-white border border-neutral-200 rounded-xl shadow-sm p-8">
         <div class="mb-6 text-center">
           <div class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-neutral-900 text-white font-bold text-xl mb-3">
-            MA
+            CD
           </div>
           <h1 class="text-2xl font-bold tracking-tight text-neutral-900">Admin Portal</h1>
           <p class="text-sm text-neutral-500 mt-1">Sign in with your administrator credentials</p>
@@ -70,6 +78,19 @@ import { environment } from '../../../environments/environment';
             }
           </button>
         </form>
+
+        <!-- Mock mode has no Supabase project to redirect to. -->
+        @if (!isMockMode) {
+          <button
+            type="button"
+            (click)="onGoogleLogin()"
+            [disabled]="loading()"
+            class="w-full mt-3 py-2.5 px-4 bg-white hover:bg-neutral-50 border border-neutral-300 disabled:opacity-50 text-neutral-900 font-medium rounded-lg text-sm transition-colors cursor-pointer disabled:cursor-not-allowed"
+            data-testid="google-login-btn"
+          >
+            Continue with Google
+          </button>
+        }
 
         @if (isMockMode) {
           <div class="mt-6 pt-5 border-t border-neutral-200 space-y-4">
@@ -132,21 +153,26 @@ import { environment } from '../../../environments/environment';
 export class LoginPage {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly queryParams = toSignal(inject(ActivatedRoute).queryParamMap);
 
   protected readonly isMockMode = environment.useMockData && !environment.production;
   protected readonly loading = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly devToken = signal('');
   protected readonly displayedError = computed(
-    () => this.errorMessage() ?? this.auth.profileError()?.message ?? null,
+    () =>
+      this.errorMessage() ??
+      LOGIN_ERRORS[this.queryParams()?.get('error') ?? ''] ??
+      this.auth.profileError()?.message ??
+      null,
   );
 
   protected readonly loginForm = new FormGroup({
-    email: new FormControl(environment.useMockData ? 'admin@ma-store.com.kh' : '', {
+    email: new FormControl('', {
       nonNullable: true,
       validators: [Validators.required, Validators.email],
     }),
-    password: new FormControl(environment.useMockData ? 'admin123456' : '', {
+    password: new FormControl('', {
       nonNullable: true,
       validators: [Validators.required, Validators.minLength(6)],
     }),
@@ -156,6 +182,19 @@ export class LoginPage {
     if (!this.isMockMode || this.loading()) return;
     this.auth.signInAsDemoAdmin();
     await this.router.navigate(['/dashboard']);
+  }
+
+  async onGoogleLogin(): Promise<void> {
+    if (this.loading()) return;
+    this.loading.set(true);
+    this.errorMessage.set(null);
+    try {
+      await this.auth.signInWithGoogle();
+      // Stay disabled: the browser is leaving for Google.
+    } catch {
+      this.errorMessage.set(LOGIN_ERRORS['google']);
+      this.loading.set(false);
+    }
   }
 
   async onDevTokenLogin(): Promise<void> {
@@ -214,15 +253,8 @@ export class LoginPage {
         return;
       }
 
-      await this.auth.loadBackendProfile(true);
-
-      if (this.auth.isAdmin()) {
-        await this.router.navigate(['/dashboard']);
-      } else if (this.auth.profileError()) {
-        this.errorMessage.set(this.auth.profileError()!.message);
-      } else {
-        await this.router.navigate(['/unauthorized']);
-      }
+      // The admin guard loads the backend role and decides.
+      await this.router.navigate(['/dashboard']);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Authentication failed';
       this.errorMessage.set(msg);

@@ -25,8 +25,11 @@ import {
   UpdateUserRoleRequest,
   UpdateUserStatusRequest,
   UserRole,
+  formatSignInMethod,
   formatUserRole,
+  isDeletedUser,
 } from '../../models/customer';
+import { AuthProvider } from '../../models/user';
 import {
   OrderSummary,
   formatOrderCurrency,
@@ -132,6 +135,18 @@ type RoleFilter = UserRole | 'ALL';
             <option value="ROLE_ADMIN">Admins</option>
           </select>
 
+          <select
+            [ngModel]="signInFilter()"
+            (ngModelChange)="onSignInFilterChange($event)"
+            aria-label="Filter by sign-in method"
+            data-testid="customer-sign-in-filter"
+            class="px-3 py-1.5 text-xs font-medium bg-white border border-neutral-300 rounded-lg text-neutral-700 cursor-pointer focus:outline-none focus:ring-2 focus:ring-neutral-900"
+          >
+            <option value="ALL">Any sign-in</option>
+            <option value="EMAIL">Email</option>
+            <option value="GOOGLE">Google</option>
+          </select>
+
           <div class="flex items-center gap-1.5" role="group" aria-label="Filter by account status">
             @for (tab of statusTabs; track tab.key) {
               <button
@@ -182,6 +197,7 @@ type RoleFilter = UserRole | 'ALL';
                 <tr>
                   <th scope="col" class="px-5 py-3.5">Customer</th>
                   <th scope="col" class="px-5 py-3.5">Phone</th>
+                  <th scope="col" class="px-5 py-3.5">Sign-in</th>
                   <th scope="col" class="px-5 py-3.5">Role</th>
                   <th scope="col" class="px-5 py-3.5">Tier</th>
                   <th scope="col" class="px-5 py-3.5">Status</th>
@@ -211,7 +227,9 @@ type RoleFilter = UserRole | 'ALL';
                         }
                         <div class="min-w-0">
                           <p class="font-semibold text-neutral-900 text-xs truncate">{{ displayName(cust) }}</p>
-                          <p class="text-[11px] text-neutral-500 truncate">{{ cust.email }}</p>
+                          @if (!isDeleted(cust)) {
+                            <p class="text-[11px] text-neutral-500 truncate">{{ cust.email }}</p>
+                          }
                         </div>
                       </div>
                     </td>
@@ -219,6 +237,8 @@ type RoleFilter = UserRole | 'ALL';
                     <td class="px-5 py-4 font-mono text-neutral-700 whitespace-nowrap">
                       {{ cust.phoneNumber || 'Not provided' }}
                     </td>
+
+                    <td class="px-5 py-4 whitespace-nowrap">{{ formatSignIn(cust) }}</td>
 
                     <td class="px-5 py-4 whitespace-nowrap">
                       <span class="px-2 py-0.5 rounded-full font-semibold text-neutral-700 bg-neutral-100 border border-neutral-200 text-[10px]">
@@ -339,7 +359,10 @@ type RoleFilter = UserRole | 'ALL';
                         {{ cust.tier || 'STANDARD' }}
                       </span>
                     </div>
-                    <p class="text-xs text-neutral-500 truncate">{{ cust.email }}</p>
+                    @if (!isDeleted(cust)) {
+                      <p class="text-xs text-neutral-500 truncate">{{ cust.email }}</p>
+                    }
+                    <p class="text-xs text-neutral-500" data-testid="drawer-sign-in">Sign-in: {{ formatSignIn(cust) }}</p>
                     @if (cust.phoneNumber) {
                       <div class="mt-1">
                         <app-copy-button [text]="cust.phoneNumber" label="Phone" />
@@ -371,6 +394,7 @@ type RoleFilter = UserRole | 'ALL';
                 </div>
 
                 <!-- Role & Account Status Administration -->
+                @if (!isDeleted(cust)) {
                 <div class="p-4 bg-neutral-50 border border-neutral-200 rounded-xl space-y-4 text-xs" data-testid="user-admin-controls">
                   <div class="flex items-center justify-between gap-2">
                     <h5 class="text-xs font-bold text-neutral-900 uppercase tracking-wider">
@@ -423,7 +447,7 @@ type RoleFilter = UserRole | 'ALL';
                             [value]="roleOption"
                             [disabled]="isSelfAccount(cust.id) && roleOption !== 'ROLE_ADMIN'"
                           >
-                            {{ formatRole(roleOption) }} ({{ roleOption }})
+                            {{ formatRole(roleOption) }}{{ roleOption === 'ROLE_STAFF' || roleOption === 'ROLE_COURIER' ? ' (no portal access)' : '' }}
                           </option>
                         }
                       </select>
@@ -474,6 +498,8 @@ type RoleFilter = UserRole | 'ALL';
                     </button>
                   </div>
                 </div>
+
+                }
 
                 <!-- Recent Orders from GET /api/v1/admin/orders?customerId={id}&page=0&size=10 -->
                 <div data-testid="customer-recent-orders">
@@ -564,11 +590,14 @@ export class CustomersPage {
   protected readonly formatCurrency = formatOrderCurrency;
   protected readonly formatPaymentMethod = formatOrderPaymentMethod;
   protected readonly formatRole = formatUserRole;
+  protected readonly formatSignIn = formatSignInMethod;
+  protected readonly isDeleted = isDeletedUser;
   protected readonly userRoleOptions = ALL_USER_ROLES;
 
   readonly searchInput = signal<string>('');
   readonly debouncedSearch = toDebouncedSignal(this.searchInput, 300);
   readonly roleFilter = signal<RoleFilter>('ROLE_CUSTOMER');
+  readonly signInFilter = signal<AuthProvider | 'ALL'>('ALL');
   readonly activeFilter = signal<ActiveFilter>('ALL');
   readonly pageIndex = signal<number>(0);
   readonly pageSize = 20;
@@ -594,6 +623,8 @@ export class CustomersPage {
     const selectedRole = this.roleFilter();
     const roleParam: UserRole | undefined =
       selectedRole === 'ALL' ? undefined : selectedRole;
+    const signIn = this.signInFilter();
+    const authProvider = signIn === 'ALL' ? undefined : signIn;
     const searchTerm = this.debouncedSearch().trim();
     const page = this.pageIndex();
 
@@ -604,6 +635,7 @@ export class CustomersPage {
         'list',
         {
           role: roleParam ?? 'ALL',
+          authProvider: signIn,
           searchTerm,
           active: activeParam,
           page,
@@ -614,6 +646,7 @@ export class CustomersPage {
         this.customersApi.list(
           {
             role: roleParam,
+            authProvider,
             searchTerm: searchTerm || undefined,
             active: activeParam,
             page,
@@ -747,6 +780,11 @@ export class CustomersPage {
     this.pageIndex.set(0);
   }
 
+  onSignInFilterChange(filter: AuthProvider | 'ALL'): void {
+    this.signInFilter.set(filter);
+    this.pageIndex.set(0);
+  }
+
   async confirmUpdateRole(cust: AdminUser): Promise<void> {
     const targetRole = this.selectedRoleDraft();
     if (this.isAdminMutating() || targetRole === cust.role) {
@@ -759,7 +797,9 @@ export class CustomersPage {
 
     const confirmed = await this.confirmDialog.open({
       title: 'Update User Role',
-      message: `Change role for ${this.displayName(cust)} from ${this.formatRole(cust.role)} to ${this.formatRole(targetRole)}?`,
+      message:
+        `Change role for ${this.displayName(cust)} from ${this.formatRole(cust.role)} to ${this.formatRole(targetRole)}?` +
+        (targetRole === 'ROLE_ADMIN' ? ' This person will have full access to the portal.' : ''),
       confirmText: 'Update Role',
       cancelText: 'Cancel',
       danger: targetRole === 'ROLE_ADMIN',
@@ -812,11 +852,11 @@ export class CustomersPage {
     this.selectedCustomerSummary.set(updated);
     this.selectedRoleDraft.set(updated.role);
     this.adminReasonInput.set('');
-    void this.qc.invalidateQueries({ queryKey: ['admin', 'users', 'list'] });
+    void this.qc.invalidateQueries({ queryKey: ['admin', 'users'] });
   }
 
   displayName(user: AdminUser): string {
-    return user.fullName?.trim() || user.email;
+    return isDeletedUser(user) ? 'Deleted account' : user.fullName?.trim() || user.email;
   }
 
   initials(user: AdminUser): string {

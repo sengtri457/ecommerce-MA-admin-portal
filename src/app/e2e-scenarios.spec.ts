@@ -400,8 +400,7 @@ describe('End-to-End Spring Boot Contract Integration Scenarios', () => {
       const flags = TestBed.inject(FEATURE_FLAGS);
       expect(flags.couriersEnabled).toBe(false);
       expect(flags.dispatchMapEnabled).toBe(false);
-      expect(flags.apiKeysEnabled).toBe(false);
-      expect(flags.webhooksEnabled).toBe(false);
+
       expect(flags.reviewModerationEnabled).toBe(false);
     });
   });

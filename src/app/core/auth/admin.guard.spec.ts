@@ -70,7 +70,7 @@ describe('adminGuard', () => {
     expect((result as UrlTree).toString()).toBe('/unauthorized');
   });
 
-  it('routes to /login?reason=backend_unavailable when /users/me fails with network/CORS error', async () => {
+  it('routes to /login?error=api when /users/me fails with network/CORS error', async () => {
     authServiceMock.session = () => ({ user: { id: 'admin-1' } });
     authServiceMock.profile = () => null;
     authServiceMock.isAdmin = () => false;
@@ -85,6 +85,6 @@ describe('adminGuard', () => {
     const result = await TestBed.runInInjectionContext(() => adminGuard({} as any, {} as any));
 
     expect(result instanceof UrlTree).toBe(true);
-    expect((result as UrlTree).toString()).toBe('/login?reason=backend_unavailable');
+    expect((result as UrlTree).toString()).toBe('/login?error=api');
   });
 });

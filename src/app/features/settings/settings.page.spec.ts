@@ -31,7 +31,7 @@ describe('SettingsPage', () => {
     currency: 'USD',
     exchangeRateKhr: 4100,
     vatNumber: 'K001-901234567',
-    autoAssignCouriers: false,
+    autoAssignCouriers: true,
     bakongKhqrEnabled: true,
     cashOnDeliveryEnabled: true,
     defaultPaymentMethod: 'BAKONG_KHQR',
@@ -86,7 +86,6 @@ describe('SettingsPage', () => {
     component.settingsForm.patchValue({
       storeName: 'MA Boutique',
       exchangeRateKhr: 4050,
-      autoAssignCouriers: true,
     });
     await component.saveSettings();
 
@@ -158,21 +157,5 @@ describe('SettingsPage', () => {
     });
   });
 
-  it('hides unsupported API Keys and Webhooks tabs by default and never makes 404 HTTP calls', async () => {
-    await flush();
 
-    expect(fixture.nativeElement.querySelector('[data-testid="tab-keys"]')).toBeNull();
-    expect(fixture.nativeElement.querySelector('[data-testid="tab-webhooks"]')).toBeNull();
-
-    component.activeTab.set('keys');
-    fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('[data-testid="api-keys-deferred"]')).toBeTruthy();
-
-    component.activeTab.set('webhooks');
-    fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('[data-testid="webhooks-deferred"]')).toBeTruthy();
-
-    // Only initial getSettings() was ever called
-    expect(mockSettingsApi.getSettings).toHaveBeenCalledTimes(1);
-  });
 });

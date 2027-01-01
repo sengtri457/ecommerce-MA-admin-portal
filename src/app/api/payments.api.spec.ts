@@ -9,6 +9,7 @@ import {
   canReconcilePayment,
   formatPaymentAmount,
   formatPaymentProvider,
+  paymentHeadline,
   formatRedactedMetadata,
 } from '../models/payment';
 import { PaymentsApi } from './payments.api';
@@ -244,7 +245,14 @@ describe('PaymentsApi', () => {
       expect(formatPaymentAmount(48.5, 'USD')).toBe('$48.50');
       expect(formatPaymentAmount(198850, 'KHR')).toBe('198,850 KHR');
       expect(formatPaymentProvider('BAKONG_KHQR')).toBe('Bakong KHQR');
-      expect(formatPaymentProvider('CASH_ON_DELIVERY')).toBe('Cash on Delivery');
+      const cash = { status: 'PROCESSING', paymentMethod: 'CASH_ON_DELIVERY' } as const;
+      expect(paymentHeadline(cash, null)).toBe('Cash due on delivery');
+      expect(paymentHeadline(cash, { paymentStatus: 'PAID' })).toBe('Cash collected');
+      expect(paymentHeadline({ ...cash, status: 'CANCELLED' }, null)).toBe('No cash due');
+      expect(paymentHeadline({ status: 'PAYMENT_PENDING', paymentMethod: 'BAKONG_KHQR' }, null)).toBe(
+        'Customer has not started payment.',
+      );
+      expect(formatPaymentProvider('CASH_ON_DELIVERY')).toBe('Cash on delivery');
       expect(formatRedactedMetadata('{"ok":true}')).toBe('{\n  "ok": true\n}');
       expect(formatRedactedMetadata('plain-note')).toBe('plain-note');
       expect(formatRedactedMetadata('   ')).toBeNull();

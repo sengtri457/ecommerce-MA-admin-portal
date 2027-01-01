@@ -1,5 +1,7 @@
 # Admin Portal (Angular): Gap Analysis & Backend Migration Guide
 
+> **Status, January 2027:** the gaps below are kept as history. Orders, payments, refunds, products, customers, promotions, settings, banners and the dashboard are now written for the live API. Courier assignment and the dispatch map were dropped in favour of manual delivery. See section 11 of [ASSUMPTIONS.md](ASSUMPTIONS.md) for current behaviour, and the [README](../README.md) for live setup.
+
 **Target Application**: `ecommerce-MA-admin-portal`  
 **Current Tech Stack**: Angular 21 (Signals, `@if/@for`, OnPush), Tailwind CSS, Spartan UI, TanStack Query, TanStack Table, Mapbox GL JS, ECharts, MockDbService (`mockInterceptor`).  
 **Purpose**: Document all functional and structural mismatches between the current Angular Admin UI and the planned Spring Boot + PostgreSQL backend, with exact step-by-step code migration instructions.

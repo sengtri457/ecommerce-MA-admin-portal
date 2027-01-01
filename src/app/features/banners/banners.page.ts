@@ -22,6 +22,7 @@ import {
   injectQueryClient,
 } from '@tanstack/angular-query-experimental';
 import { BannersApi } from '../../api/banners.api';
+import { TaxonomyApi } from '../../api/taxonomy.api';
 import { applyFieldErrorsToForm } from '../../core/http/api-adapter';
 import { isApiError } from '../../core/http/api-response.model';
 import {
@@ -474,37 +475,34 @@ function toIsoInstantOrNull(localValue: string): string | null {
 
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label for="banner-link-type-input" class="block text-xs font-medium text-neutral-700 mb-1">
-                    Link Type
+                  <label for="banner-link-input" class="block text-xs font-medium text-neutral-700 mb-1">
+                    Link
                   </label>
                   <select
-                    id="banner-link-type-input"
-                    formControlName="linkType"
-                    data-testid="banner-link-type-input"
+                    id="banner-link-input"
+                    formControlName="departmentSlug"
+                    data-testid="banner-link-input"
                     class="w-full px-3 py-2 border border-neutral-300 rounded-lg text-xs bg-white text-neutral-900 cursor-pointer focus:outline-none focus:ring-2 focus:ring-neutral-900"
                   >
                     <option value="">None</option>
-                    <option value="COLLECTION">Collection</option>
-                    <option value="CATEGORY">Category</option>
-                    <option value="PRODUCT">Product</option>
-                    <option value="PROMOTION">Promotion</option>
-                    <option value="EXTERNAL_URL">External URL</option>
+                    @for (slug of unlistedDepartmentSlug(); track slug) {
+                      <option [value]="slug">{{ slug }}</option>
+                    }
+                    @for (dept of departmentsQuery.data(); track dept.id) {
+                      <option [value]="dept.slug">{{ dept.name }}</option>
+                    }
                   </select>
-                </div>
-
-                <div>
-                  <label for="banner-link-target-input" class="block text-xs font-medium text-neutral-700 mb-1">
-                    Link Target
-                  </label>
-                  <input
-                    id="banner-link-target-input"
-                    type="text"
-                    formControlName="linkTarget"
-                    maxlength="255"
-                    placeholder="e.g. autumn-linen or /products/42"
-                    data-testid="banner-link-target-input"
-                    class="w-full px-3 py-2 border border-neutral-300 rounded-lg text-xs font-mono bg-white text-neutral-900 focus:outline-none focus:ring-2 focus:ring-neutral-900"
-                  />
+                  @if (departmentsQuery.isError()) {
+                    <p class="text-[11px] text-rose-600 mt-1">
+                      Could not load departments.
+                      <button type="button" (click)="departmentsQuery.refetch()" class="font-semibold underline cursor-pointer">Retry</button>
+                    </p>
+                  }
+                  @if (unsupportedLink(); as link) {
+                    <p class="text-[11px] text-amber-700 mt-1" data-testid="banner-unsupported-link">
+                      The mobile app cannot open this banner's current link ({{ link }}). Saving removes it.
+                    </p>
+                  }
                 </div>
               </div>
 
@@ -600,6 +598,7 @@ function toIsoInstantOrNull(localValue: string): string | null {
 })
 export class BannersPage {
   private readonly api = inject(BannersApi);
+  private readonly taxonomyApi = inject(TaxonomyApi);
   private readonly qc = injectQueryClient();
   private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
@@ -634,14 +633,8 @@ export class BannersPage {
         nonNullable: true,
         validators: [Validators.required, Validators.pattern(BANNER_IMAGE_URL_REGEX)],
       }),
-      linkType: new FormControl<string>('', {
-        nonNullable: true,
-        validators: [Validators.maxLength(30)],
-      }),
-      linkTarget: new FormControl<string>('', {
-        nonNullable: true,
-        validators: [Validators.maxLength(255)],
-      }),
+      // The mobile app opens only department links.
+      departmentSlug: new FormControl<string>('', { nonNullable: true }),
       displayOrder: new FormControl<number>(0, {
         nonNullable: true,
         validators: [Validators.min(0)],
@@ -652,6 +645,30 @@ export class BannersPage {
     },
     { validators: [scheduleWindowValidator] },
   );
+
+  protected readonly departmentsQuery = injectQuery(() => ({
+    queryKey: ['admin', 'taxonomy', 'departments'],
+    staleTime: 5 * 60 * 1000,
+    queryFn: ({ signal: abortSignal }) => this.taxonomyApi.getDepartments(abortSignal),
+  }));
+
+  private readonly savedDepartmentSlug = computed<string>(() => {
+    const banner = this.editingBanner();
+    return banner?.linkType === 'DEPARTMENT' ? (banner.linkTarget ?? '') : '';
+  });
+
+  /** Keeps the saved department selectable while the list loads, or after it was deleted. */
+  protected readonly unlistedDepartmentSlug = computed<string[]>(() => {
+    const slug = this.savedDepartmentSlug();
+    const listed = this.departmentsQuery.data()?.some((d) => d.slug === slug);
+    return slug && !listed ? [slug] : [];
+  });
+
+  protected readonly unsupportedLink = computed<string | null>(() => {
+    const banner = this.editingBanner();
+    if (!banner?.linkType || banner.linkType === 'DEPARTMENT') return null;
+    return [banner.linkType, banner.linkTarget].filter(Boolean).join(' / ');
+  });
 
   protected readonly bannersQuery = injectQuery(() => ({
     queryKey: ['admin', 'banners'],
@@ -799,8 +816,7 @@ export class BannersPage {
       title: '',
       subtitle: '',
       imageUrl: '',
-      linkType: '',
-      linkTarget: '',
+      departmentSlug: '',
       displayOrder: this.allBanners().length,
       startsAt: '',
       expiresAt: '',
@@ -816,8 +832,7 @@ export class BannersPage {
       title: banner.title,
       subtitle: banner.subtitle ?? '',
       imageUrl: banner.imageUrl,
-      linkType: banner.linkType ?? '',
-      linkTarget: banner.linkTarget ?? '',
+      departmentSlug: this.savedDepartmentSlug(),
       displayOrder: banner.displayOrder,
       startsAt: toDatetimeLocalValue(banner.startsAt),
       expiresAt: toDatetimeLocalValue(banner.expiresAt),
@@ -842,8 +857,8 @@ export class BannersPage {
       title: raw.title.trim(),
       subtitle: raw.subtitle.trim() || null,
       imageUrl: raw.imageUrl.trim(),
-      linkType: raw.linkType.trim() || null,
-      linkTarget: raw.linkTarget.trim() || null,
+      linkType: raw.departmentSlug ? 'DEPARTMENT' : null,
+      linkTarget: raw.departmentSlug || null,
       displayOrder: Math.max(0, Number(raw.displayOrder) || 0),
       isActive: raw.isActive,
       startsAt: toIsoInstantOrNull(raw.startsAt),

@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideTanStackQuery, QueryClient } from '@tanstack/angular-query-experimental';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { BannersApi } from '../../api/banners.api';
+import { TaxonomyApi } from '../../api/taxonomy.api';
 import { ApiError } from '../../core/http/api-response.model';
 import { AdminBanner } from '../../models/banner';
 import { ConfirmDialogService } from '../../shared/confirm-dialog/confirm-dialog.service';
@@ -73,6 +74,12 @@ describe('BannersPage', () => {
           }),
         ),
         { provide: BannersApi, useValue: mockApi },
+        {
+          provide: TaxonomyApi,
+          useValue: {
+            getDepartments: vi.fn().mockResolvedValue([{ id: 'd1', slug: 'women', name: 'Women' }]),
+          },
+        },
         { provide: ConfirmDialogService, useValue: mockConfirmDialog },
         { provide: ToastService, useValue: mockToast },
       ],
@@ -160,6 +167,11 @@ describe('BannersPage', () => {
 
     urlInput.value = 'https://cdn.example.com/holiday.jpg';
     urlInput.dispatchEvent(new Event('input'));
+    const link = fixture.nativeElement.querySelector(
+      '[data-testid="banner-link-input"]',
+    ) as HTMLSelectElement;
+    link.value = 'women';
+    link.dispatchEvent(new Event('change'));
     fixture.detectChanges();
 
     expect(submitBtn.disabled).toBe(false);
@@ -172,6 +184,8 @@ describe('BannersPage', () => {
       expect.objectContaining({
         title: 'Holiday Edit',
         imageUrl: 'https://cdn.example.com/holiday.jpg',
+        linkType: 'DEPARTMENT',
+        linkTarget: 'women',
         displayOrder: 2,
         isActive: true,
       }),

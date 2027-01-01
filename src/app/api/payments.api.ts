@@ -4,6 +4,7 @@ import { Observable, firstValueFrom, fromEvent, takeUntil } from 'rxjs';
 import { environment } from '../../environments/environment';
 import {
   buildHttpParams,
+  normalizeApiError,
   normalizePaginationResponse,
   unwrapSuccessResponse,
 } from '../core/http/api-adapter';
@@ -64,6 +65,16 @@ export class PaymentsApi {
     );
 
     return normalizePaginationResponse<AdminPaymentSummary>(res);
+  }
+
+  /** The order's payment, or `null` when the customer has not started one. */
+  async get(orderId: string, signal?: AbortSignal): Promise<AdminPaymentDetail | null> {
+    try {
+      return await this.getByOrderId(orderId, signal);
+    } catch (err: unknown) {
+      if (normalizeApiError(err).status === 404) return null;
+      throw err;
+    }
   }
 
   async getByOrderId(orderId: string, signal?: AbortSignal): Promise<AdminPaymentDetail> {

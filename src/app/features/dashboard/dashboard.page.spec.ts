@@ -118,7 +118,8 @@ describe('DashboardPage', () => {
     const el: HTMLElement = fixture.nativeElement;
     expect(el.textContent).toContain('$24,680.75');
     expect(el.textContent).toContain('540');
-    expect(el.textContent).toContain('812');
+    expect(el.textContent).toContain('Awaiting Payment');
+    expect(el.textContent).not.toContain('Total Users');
     expect(el.textContent).toContain('4 Variants');
     expect(el.querySelector('[data-testid="top-products-widget"]')?.textContent).toContain(
       'Silk Resort Shirt',

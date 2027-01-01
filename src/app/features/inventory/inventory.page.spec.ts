@@ -137,6 +137,15 @@ describe('InventoryPage', () => {
   async function flushQueries(): Promise<void> {
     fixture.detectChanges();
     await new Promise((r) => setTimeout(r, 60));
+    await vi.waitFor(
+      () => {
+        fixture.detectChanges();
+        expect(queryClient.isFetching()).toBe(0);
+      },
+      { timeout: 4000 },
+    );
+    // Query results reach the signals one tick after the fetch ends.
+    await new Promise((r) => setTimeout(r, 20));
     fixture.detectChanges();
   }
 
@@ -371,8 +380,7 @@ describe('InventoryPage', () => {
     });
 
     createComponent();
-    await new Promise((r) => setTimeout(r, 80));
-    fixture.detectChanges();
+    await flushQueries();
 
     expect(peak).toBeGreaterThan(0);
     expect(peak).toBeLessThanOrEqual(INVENTORY_DETAIL_CONCURRENCY);
